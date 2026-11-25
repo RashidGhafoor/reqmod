@@ -17,14 +17,14 @@
   --ok: #6fd6a2;
   --warn: #f2b660;
   --bad: #ff8474;
-  --mod: #c79bff;
-  --mod-soft: rgba(199, 155, 255, 0.13);
+  --mod: #6fd6a2;
+  --mod-soft: rgba(111, 214, 162, 0.13);
   --add: rgba(111, 214, 162, 0.13);
   --del: rgba(255, 132, 116, 0.13);
   --code-bg: #1b1d21;
   --k: #93b4ff; --s: #b9e3a4; --n: #f3a970; --b: #d8a9ff;
   /* HTTP methods */
-  --m-get: #6fd6a2; --m-post: #f2b660; --m-put: #7fb5ff; --m-patch: #c79bff; --m-delete: #ff8474; --m-other: #9aa0aa;
+  --m-get: #7fb5ff; --m-post: #f2b660; --m-put: #5ec8d8; --m-patch: #c79bff; --m-delete: #ff8474; --m-other: #9aa0aa;
   --shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
   --radius: 8px;
   --font: Inter, "Ubuntu", system-ui, -apple-system, "Segoe UI", sans-serif;

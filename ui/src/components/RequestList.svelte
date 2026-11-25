@@ -1,26 +1,21 @@
 <script>
   import {st, R, collapsed} from '../lib/store.svelte.js';
   import {layout, range} from '../lib/virtual.js';
-  import {statusClass, statusText, ms, bytes, clock, hostPath, KIND_LABEL} from '../lib/fmt.js';
+  import {statusClass, statusText, ms, bytes, clock, hostPath} from '../lib/fmt.js';
   import {editResponse} from '../lib/actions.js';
 
   const ROW = 32, HEAD = 30;
   const FILTERS = [
     ['all', 'All', () => true],
-    ['api', 'Fetch/XHR', r => r.kind === 'api' || r.kind === 'graphql'],
-    ['graphql', 'GraphQL', r => r.kind === 'graphql'],
-    ['doc', 'Doc', r => r.kind === 'doc'],
-    ['js', 'JS', r => r.kind === 'js'],
-    ['css', 'CSS', r => r.kind === 'css'],
-    ['media', 'Img/Media', r => r.kind === 'media'],
+    ['api', 'API', r => r.kind === 'api' || r.kind === 'graphql'],
+    ['doc', 'Docs', r => r.kind === 'doc'],
+    ['assets', 'Assets', r => ['js', 'css', 'media', 'other'].includes(r.kind)],
     ['errors', 'Errors', r => !!r.error || r.status >= 400],
-    ['modified', 'Modified', r => r.modifiedBy.length > 0],
+    ['modified', 'Rule applied', r => r.modifiedBy.length > 0],
   ];
+  const COUNTED = new Set(['errors', 'modified']);
 
-  // DevTools-style columns; Name flexes, the rest are fixed
-  const COLS = [
-    ['method', 'Method'], ['name', 'Name'], ['status', 'Status'], ['size', 'Size'], ['duration', 'Time'],
-  ];
+  const COLS = [['method', 'Method'], ['name', 'Name'], ['status', 'Status'], ['duration', 'Time']];
   let sortKey = $state('startedAt');
   let sortDir = $state(1);
   function sortBy(k) {
@@ -61,15 +56,9 @@
       const rows = byGroup.get(g);
       if (sortKey !== 'startedAt' || sortDir !== 1) rows.sort(cmp);
       const meta = R.groups[g];
-      let start = meta?.at ?? Infinity;
-      for (const r of rows) start = Math.min(start, r.startedAt);
-      let end = start + 1;
-      for (const r of rows) end = Math.max(end, r.startedAt + (r.duration ?? 0));
       out.push({head: true, g, meta, count: rows.length});
-      if (!collapsed.has(g)) {
-        let i = 0;
-        for (const r of rows) out.push({rec: r, start, span: Math.max(end - start, 300), odd: i++ % 2 === 1});
-      }
+      const pageHost = meta ? hostPath(meta.url).host : null;
+      if (!collapsed.has(g)) for (const r of rows) out.push({rec: r, pageHost});
     }
     return out;
   });
@@ -114,7 +103,7 @@
     const {path} = hostPath(it.meta.url);
     return `${path.split('?')[0] || '/'} · ${clock(it.meta.at)}`;
   };
-  const typeLabel = r => (r.kind === 'graphql' ? 'graphql' : r.kind === 'api' ? (r.type === 'XHR' ? 'xhr' : 'fetch') : KIND_LABEL[r.kind].toLowerCase());
+  const ruleName = id => st.rules.find(x => x.id === id)?.name ?? 'deleted rule';
 </script>
 
 <div class="bar">
@@ -126,7 +115,7 @@
   <div class="chips">
     {#each FILTERS as [k, label]}
       <button class="chip" class:on={st.kind === k} class:modk={k === 'modified'} onclick={() => (st.kind = k)}>
-        {label}{#if counts[k] && k !== 'all'}<span class="n">{counts[k]}</span>{/if}
+        {label}{#if counts[k] && COUNTED.has(k)}<span class="n">{counts[k]}</span>{/if}
       </button>
     {/each}
   </div>
@@ -164,23 +153,18 @@
         {:else}
           {@const r = it.rec}
           <div class="row" class:sel={st.selectedKey === r.key} class:failed={r.error || r.status >= 400}
-               style:top="{top}px" role="row" aria-selected={st.selectedKey === r.key}
+               style:top="{top}px" role="row" aria-selected={st.selectedKey === r.key} title={`${r.method} ${r.url}`}
                tabindex="-1" onclick={() => select(r.key)} ondblclick={() => editResponse(r.key)} onkeydown={() => {}}>
             <span class="c c-method"><span class="mp meth-{r.method}">{r.method}</span></span>
-            <span class="c c-name" title={r.url}>
+            <span class="c c-name">
               <span class="nm">{r.name}</span>
-              {#if r.modifiedBy.length}<span class="mtag">modified</span>{/if}
-              <span class="tp">{typeLabel(r)}</span>
-              <span class="hp">{r.host}</span>
+              {#if it.pageHost && r.host !== it.pageHost}<span class="hp">{r.host}</span>{/if}
+              {#if r.modifiedBy.length}
+                <span class="rule" title="Changed by: {r.modifiedBy.map(ruleName).join(', ')}">✓ {r.modifiedBy.length === 1 ? ruleName(r.modifiedBy[0]) : `${r.modifiedBy.length} rules`}</span>
+              {/if}
             </span>
-            <span class="c c-status mono {statusClass(r)}"><span class="sd"></span>{statusText(r)}</span>
-            <span class="c c-size num">{r.fromCache ? 'cache' : bytes(r.size)}</span>
-            <span class="c c-duration">
-              <span class="num t">{ms(r.duration)}</span>
-              <span class="wf"><i class:m={r.modifiedBy.length} class:e={r.error || r.status >= 500}
-                style:left="{Math.min(96, ((r.startedAt - it.start) / it.span) * 100)}%"
-                style:width="{Math.max(4, ((r.duration ?? 0) / it.span) * 100)}%"></i></span>
-            </span>
+            <span class="c c-status mono {statusClass(r)}">{statusText(r)}</span>
+            <span class="c c-duration num">{ms(r.duration)}</span>
           </div>
         {/if}
       {/each}
@@ -206,11 +190,11 @@
   .chip.modk.on { background: var(--mod-soft); color: var(--mod); }
 
   /* shared column grid for header + rows */
-  .cols, .row { display: grid; grid-template-columns: 70px minmax(120px, 1fr) 62px 62px 96px; }
+  .cols, .row { display: grid; grid-template-columns: 70px minmax(120px, 1fr) 64px 64px; }
   .cols { flex: none; height: 28px; padding: 0 6px; border-bottom: 1px solid var(--line); }
   .cols .c { border: 0; background: none; text-align: left; padding: 0 8px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 4px; }
   .cols .c:hover, .cols .c.sorted { color: var(--mut); }
-  .cols .c.c-size, .cols .c.c-duration { justify-content: flex-end; }
+  .cols .c.c-duration { justify-content: flex-end; }
   .arr { font-size: 8px; }
 
   .list { flex: 1; min-height: 0; position: relative; outline: none; }
@@ -235,20 +219,15 @@
     font: 600 10px var(--mono); letter-spacing: 0.02em; padding: 2px 6px; border-radius: 4px;
     background: color-mix(in srgb, currentColor 14%, transparent);
   }
-  .c-name { gap: 7px; min-width: 0; }
+  .c-name { gap: 8px; min-width: 0; }
   .nm { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
-  .mtag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--mod-soft); color: var(--mod); flex: none; }
-  .tp { font-size: 10.5px; color: var(--dim); flex: none; }
-  .hp { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; flex: 1 1 0; min-width: 0; text-align: right; opacity: 0.8; }
-  .c-status { gap: 6px; font-size: 11.5px; font-weight: 600; }
-  .sd { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+  .hp { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+  .rule {
+    margin-left: auto; flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
+    font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--mod-soft); color: var(--mod);
+  }
+  .c-status { font-size: 11.5px; font-weight: 600; }
   .num { justify-content: flex-end; color: var(--mut); font-variant-numeric: tabular-nums; font-size: 11.5px; }
-  .row .c.c-duration { flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; }
-  .c-duration .t { display: block; text-align: right; line-height: 1; }
-  .wf { position: relative; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
-  .wf i { position: absolute; top: 0; height: 3px; border-radius: 2px; background: var(--acc); }
-  .wf i.m { background: var(--mod); }
-  .wf i.e { background: var(--bad); }
 
   .status { flex: none; display: flex; gap: 6px; align-items: center; height: 26px; padding: 0 14px; border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); }
   .sep { color: var(--dim); }

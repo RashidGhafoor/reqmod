@@ -20,8 +20,7 @@ export function statusClass(rec) {
     if (rec.status == null) return 'dim';
     if (rec.status >= 500) return 'bad';
     if (rec.status >= 400) return 'warn';
-    if (rec.status >= 300) return 'mut';
-    return 'ok';
+    return 'mut'; // success is the normal case: keep it quiet so errors and rules stand out
 }
 
 export function statusText(rec) {
