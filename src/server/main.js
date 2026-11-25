@@ -199,6 +199,9 @@ async function shutdown() {
     ui.close();
     process.exit(0);
 }
+// A tab or worker can vanish mid-call; log it instead of letting Node exit.
+process.on('unhandledRejection', e => console.error('ReqMod:', e?.message || e));
+process.on('uncaughtException', e => console.error('ReqMod:', e?.stack || e));
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
