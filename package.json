@@ -4,12 +4,19 @@
   "private": true,
   "type": "module",
   "description": "Inspect and modify a launched Chrome's network traffic.",
-  "bin": { "reqmod": "bin/reqmod" },
+  "bin": {
+    "reqmod": "bin/reqmod"
+  },
   "scripts": {
     "test": "node --test test/*.test.js",
     "dev:ui": "vite ui",
     "build": "vite build ui",
     "start": "node src/server/main.js"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "ws": "^8.23.0"
+  }
 }
