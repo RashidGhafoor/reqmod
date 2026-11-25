@@ -155,7 +155,7 @@
           <h3>Connect a browser to start</h3>
           <p>ReqMod opens a separate Chrome with its own profile. Your everyday Chrome isn’t touched, and logins in this one are kept until you reset it.</p>
           <button class="btn primary big" disabled={st.chrome.state === 'starting'} onclick={() => call('launch').catch(e => toast(e.message, 'error'))}>
-            {#if st.chrome.state !== 'starting'}<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.75 5.75h12.5" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="4.25" r=".7" fill="currentColor"/><circle cx="6" cy="4.25" r=".7" fill="currentColor"/><path d="M6.5 8.25 9.25 10 6.5 11.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>{/if}{st.chrome.state === 'starting' ? 'Starting Chrome…' : 'Launch Chrome'}
+            {#if st.chrome.state !== 'starting'}<svg class="ic" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm-1 4v6a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6H2Z"/><path fill="currentColor" d="M6 7v5l4.5-2.5z"/></svg>{/if}{st.chrome.state === 'starting' ? 'Starting Chrome…' : 'Launch Chrome'}
           </button>
         {/if}
       {:else}
@@ -256,7 +256,8 @@
   .num { justify-content: flex-end; color: var(--mut); font-variant-numeric: tabular-nums; font-size: 11.5px; }
 
   .logo { margin-bottom: 6px; opacity: 0.9; }
-  .big { height: 34px; padding: 0 18px; margin-top: 10px; font-size: 13px; gap: 8px; }
+  .big { height: 36px; padding: 0 18px 0 15px; margin-top: 12px; font-size: 13px; font-weight: 600; line-height: 1; gap: 8px; }
+  .big :global(.ic) { flex: none; display: block; }
   .status { flex: none; display: flex; gap: 6px; align-items: center; height: 26px; padding: 0 14px; border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); }
   .sep { color: var(--dim); }
 </style>
