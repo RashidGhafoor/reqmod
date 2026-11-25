@@ -153,3 +153,16 @@ test('makePreset builds fail / delay / empty / block rules', () => {
     assert.equal(makePreset('block', req()).actions.block, true);
     assert.ok(makePreset('empty', gql).name.includes('jobDetails'));
 });
+
+test('isHandsOff matches human-verification frames only', async () => {
+    const {isHandsOff} = await import('../src/server/capture.js');
+    assert.ok(isHandsOff('https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/if/ov2/av0/rcv/abc'));
+    assert.ok(isHandsOff('https://newassets.hcaptcha.com/captcha/v1/abc/static/hcaptcha.html'));
+    assert.ok(isHandsOff('https://www.google.com/recaptcha/api2/anchor?k=x'));
+    assert.ok(isHandsOff('https://www.recaptcha.net/recaptcha/api2/anchor'));
+    assert.ok(!isHandsOff('https://stage.upwork.com/ab/account-security/login'));
+    assert.ok(!isHandsOff('https://challenges.cloudflare.com.evil.example/x'));
+    assert.ok(!isHandsOff('https://www.google.com/search?q=recaptcha'));
+    assert.ok(isHandsOff('blob:https://challenges.cloudflare.com/1b2c-3d'), 'challenge workers');
+    assert.ok(!isHandsOff(''));
+});

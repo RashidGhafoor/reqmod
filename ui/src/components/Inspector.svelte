@@ -105,16 +105,12 @@
       <BodyView text={data.body} base64={data.base64} mime={rec.mime} original={data.original} />
     {:else}
       <div class="headers scroll">
-        {#each [['Response headers', data.detail.resHeaders], ['Request headers', data.detail.reqHeaders]] as [title, h]}
-          <div class="label">{title}</div>
-          {#if !h || !Object.keys(h).length}
-            <p class="dim none">None</p>
-          {:else}
-            <dl>
-              {#each headerRows(h) as [k, v]}<dt>{k}</dt><dd>{v}</dd>{/each}
-            </dl>
-          {/if}
-        {/each}
+        <dl class="hgrid">
+          {#each [['Response headers', data.detail.resHeaders], ['Request headers', data.detail.reqHeaders]] as [title, h], i}
+            <div class="htitle" class:first={i === 0}>{title}<span class="cnt">{headerRows(h).length}</span></div>
+            {#each headerRows(h) as [k, v]}<dt>{k}</dt><dd>{v}</dd>{:else}<div class="none">None</div>{/each}
+          {/each}
+        </dl>
       </div>
     {/if}
   </div>
@@ -140,10 +136,16 @@
   .div { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
   .body { flex: 1; min-height: 0; padding: 0 18px 16px; display: flex; flex-direction: column; }
   .body > :global(*) { flex: 1; min-height: 0; }
-  .headers { padding: 4px 2px; }
-  .headers .label { margin: 10px 0 6px; }
-  dl { margin: 0; display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 4px 16px; font: 12px var(--mono); }
-  dt { color: var(--k); }
-  dd { margin: 0; color: var(--txt); word-break: break-all; }
-  .none { margin: 0; font-size: 12px; }
+  .headers { padding: 0 2px 8px; }
+  .hgrid { display: grid; grid-template-columns: minmax(150px, 32%) minmax(0, 1fr); margin: 0; font: 12px/1.5 var(--mono); }
+  .htitle {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 18px 0 4px; padding-bottom: 6px;
+    font: 600 10.5px var(--font); letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); border-bottom: 1px solid var(--line);
+  }
+  .htitle.first { margin-top: 4px; }
+  .cnt { font-weight: 500; letter-spacing: 0; color: var(--dim); background: var(--raise); padding: 0 6px; border-radius: 4px; }
+  dt, dd { padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+  dt { color: var(--k); padding-right: 16px; overflow-wrap: anywhere; }
+  dd { margin: 0; color: var(--txt); overflow-wrap: anywhere; }
+  .none { grid-column: 1 / -1; padding: 5px 0; color: var(--dim); font-family: var(--font); }
 </style>

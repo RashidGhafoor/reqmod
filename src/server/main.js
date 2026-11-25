@@ -143,6 +143,7 @@ const rpc = {
         return store.rules().length;
     },
     launch: () => launchBrowsing(),
+    disconnect: () => stopBrowsing(),
     async newTab({url}) {
         if (!browsing) { await launchBrowsing(); return; }
         await browsing.session.newTab(url || 'about:blank');
@@ -214,4 +215,4 @@ if (process.env.REQMOD_NO_WINDOW) {
     chrome.proc.once('exit', shutdown);
 }
 
-launchBrowsing();
+// Chrome starts only when the user clicks Launch Chrome.

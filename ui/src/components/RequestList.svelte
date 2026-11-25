@@ -3,6 +3,8 @@
   import {layout, range} from '../lib/virtual.js';
   import {statusClass, statusText, ms, bytes, clock, hostPath} from '../lib/fmt.js';
   import {editResponse} from '../lib/actions.js';
+  import {call} from '../lib/api.js';
+  import {toast} from '../lib/store.svelte.js';
 
   const ROW = 32, HEAD = 30;
   const FILTERS = [
@@ -16,10 +18,15 @@
   const COUNTED = new Set(['errors', 'modified']);
 
   const COLS = [['method', 'Method'], ['name', 'Name'], ['status', 'Status'], ['duration', 'Time']];
+  // Newest first by default, like a live log
   let sortKey = $state('startedAt');
-  let sortDir = $state(1);
+  let sortDir = $state(-1);
+  const isDefaultSort = $derived(sortKey === 'startedAt' && sortDir === -1);
   function sortBy(k) {
-    if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = k === 'startedAt' ? 1 : -1; }
+    if (sortKey === k) {
+      if (sortDir === 1 || k === 'startedAt') sortDir = -sortDir;
+      else { sortKey = 'startedAt'; sortDir = -1; }   // third click returns to newest-first
+    } else { sortKey = k; sortDir = k === 'name' || k === 'method' ? 1 : -1; }
   }
   const cmp = (a, b) => {
     const x = a[sortKey] ?? -1, y = b[sortKey] ?? -1;
@@ -54,7 +61,7 @@
     const out = [];
     for (const g of [...byGroup.keys()].sort((a, b) => b - a)) {
       const rows = byGroup.get(g);
-      if (sortKey !== 'startedAt' || sortDir !== 1) rows.sort(cmp);
+      rows.sort(cmp);
       const meta = R.groups[g];
       out.push({head: true, g, meta, count: rows.length});
       const pageHost = meta ? hostPath(meta.url).host : null;
@@ -124,7 +131,7 @@
 <div class="cols" role="row">
   {#each COLS as [k, label]}
     <button class="c c-{k}" class:sorted={sortKey === k} onclick={() => sortBy(k)} role="columnheader">
-      {label}{#if sortKey === k && !(k === 'startedAt' && sortDir === 1)}<span class="arr">{sortDir > 0 ? '▲' : '▼'}</span>{/if}
+      {label}{#if sortKey === k && !isDefaultSort}<span class="arr">{sortDir > 0 ? '▲' : '▼'}</span>{/if}
     </button>
   {/each}
 </div>
@@ -134,8 +141,17 @@
   {#if items.length === 0}
     <div class="empty">
       {#if R.list.length === 0}
-        <h3>{st.chrome.state === 'running' ? 'Waiting for traffic' : 'Chrome isn’t running'}</h3>
-        <p>{st.chrome.state === 'running' ? 'Browse in the launched Chrome window and requests show up here.' : 'Launch Chrome from the top bar to start capturing.'}</p>
+        {#if st.chrome.state === 'running'}
+          <h3>Waiting for traffic</h3>
+          <p>Browse in the connected Chrome window and requests show up here, newest first.</p>
+        {:else}
+          <div class="logo"><img src="/icon.svg" alt="" width="40" height="40" /></div>
+          <h3>Connect a browser to start</h3>
+          <p>ReqMod opens a separate Chrome with its own profile. Your everyday Chrome isn’t touched, and logins in this one are kept until you reset it.</p>
+          <button class="btn primary big" disabled={st.chrome.state === 'starting'} onclick={() => call('launch').catch(e => toast(e.message, 'error'))}>
+            {st.chrome.state === 'starting' ? 'Starting Chrome…' : 'Launch Chrome'}
+          </button>
+        {/if}
       {:else}
         <h3>No matching requests</h3>
         <p>Try another filter.</p>
@@ -173,7 +189,7 @@
 </div>
 
 <div class="status">
-  <span>{total.n} request{total.n === 1 ? "" : "s"}</span><span class="sep">·</span><span>{bytes(total.size)} transferred</span>
+  <span>{total.n} request{total.n === 1 ? "" : "s"}</span>{#if total.size}<span class="sep">·</span><span>{bytes(total.size)} transferred</span>{/if}
   {#if st.kind !== 'all' || st.text}<span class="sep">·</span><span>{R.list.length} total</span>{/if}
 </div>
 
@@ -212,7 +228,7 @@
 
   .row { position: absolute; left: 6px; right: 6px; height: 30px; margin-top: 1px; align-items: center; cursor: default; font-size: 12.5px; border-radius: 6px; padding: 0 0; }
   .row:hover { background: var(--hover); }
-  .row.sel { background: var(--sel); box-shadow: inset 2px 0 var(--acc); }
+  .row.sel { background: var(--sel); }
   .row.failed .nm { color: var(--bad); }
   .row .c { padding: 0 8px; white-space: nowrap; overflow: hidden; height: 100%; display: flex; align-items: center; }
   .mp {
@@ -229,6 +245,8 @@
   .c-status { font-size: 11.5px; font-weight: 600; }
   .num { justify-content: flex-end; color: var(--mut); font-variant-numeric: tabular-nums; font-size: 11.5px; }
 
+  .logo { margin-bottom: 6px; opacity: 0.9; }
+  .big { height: 34px; padding: 0 18px; margin-top: 10px; font-size: 13px; }
   .status { flex: none; display: flex; gap: 6px; align-items: center; height: 26px; padding: 0 14px; border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); }
   .sep { color: var(--dim); }
 </style>

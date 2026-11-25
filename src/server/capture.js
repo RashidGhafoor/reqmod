@@ -11,6 +11,10 @@ const AUTO_ATTACH = {autoAttach: true, waitForDebuggerOnStart: true, flatten: tr
 const FLUSH_MS = 100;
 const WEB_URL = /^(https?|wss?):/i;
 const INTERNAL = /^(chrome|chrome-untrusted|chrome-extension|devtools|edge):/i;
+// Human-verification widgets fail when a debugger is attached to their frame,
+// so ReqMod lets go of these targets entirely (the host page stays captured).
+const HANDS_OFF = /^https?:\/\/([^/]*\.)?(challenges\.cloudflare\.com|hcaptcha\.com|recaptcha\.net|arkoselabs\.com|funcaptcha\.com)([:/]|$)|^https?:\/\/(www\.)?google\.com\/recaptcha\//i;
+export const isHandsOff = url => HANDS_OFF.test((url || '').replace(/^blob:/, ''));
 
 function kindOf(type, gql) {
     if (gql) return 'graphql';
@@ -136,6 +140,11 @@ export class Session extends EventEmitter {
     }
 
     async _attach(sessionId, info, waiting) {
+        if (info.type !== 'page' && isHandsOff(info.url)) {
+            if (waiting) await this.cdp.send('Runtime.runIfWaitingForDebugger', {}, sessionId).catch(() => {});
+            await this.cdp.send('Target.detachFromTarget', {sessionId}).catch(() => {});
+            return;
+        }
         this.sessions.set(sessionId, {targetId: info.targetId, type: info.type});
         const send = (m, p) => this.cdp.send(m, p, sessionId);
         const jobs = [];

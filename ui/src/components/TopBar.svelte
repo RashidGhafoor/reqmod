@@ -1,15 +1,17 @@
 <script>
   import {call} from '../lib/api.js';
   import {st, toast} from '../lib/store.svelte.js';
+  import {blankRule} from '../lib/rules.js';
   let {onReset} = $props();
 
-  const label = $derived.by(() => {
-    const c = st.chrome;
-    if (c.state === 'starting') return 'Starting Chrome…';
-    if (c.state !== 'running') return 'Chrome not running';
-    const real = c.tabs.filter(t => t.url && !t.url.startsWith('chrome://') && !t.url.startsWith('about:'));
-    const host = real.length ? (() => { try { return new URL(real.at(-1).url).host; } catch { return ''; } })() : '';
-    return `${host || 'Chrome'} · ${c.tabs.length} tab${c.tabs.length === 1 ? '' : 's'}`;
+  let menuOpen = $state(false);
+  const running = $derived(st.chrome.state === 'running');
+  const starting = $derived(st.chrome.state === 'starting');
+
+  const site = $derived.by(() => {
+    const real = st.chrome.tabs.filter(t => /^https?:/.test(t.url || ''));
+    if (!real.length) return null;
+    try { return new URL(real.at(-1).url).host; } catch { return null; }
   });
 
   const run = (m, p) => call(m, p).catch(e => toast(e.message, 'error'));
@@ -17,21 +19,48 @@
     st.recording = !st.recording;
     run('setRecording', {on: st.recording});
   }
+  function pick(fn) { menuOpen = false; fn(); }
 </script>
 
-<header>
-  <div class="brand"><img src="/icon.svg" alt="" width="18" height="18" />ReqMod</div>
+<svelte:window onclick={e => { if (menuOpen && !e.target.closest('.more')) menuOpen = false; }} />
 
-  <div class="session" class:running={st.chrome.state === 'running'}>
-    <span class="dot" class:live={st.chrome.state === 'running'} class:busy={st.chrome.state === 'starting'}></span>
-    <span class="txt">{label}</span>
-    {#if st.chrome.state === 'running'}
-      <button class="btn sm ghost" title="Open a new tab in the launched Chrome" onclick={() => run('newTab')}>+ Tab</button>
-      <button class="btn sm ghost" title="Reload the active tab" onclick={() => run('reloadTab')}>Reload</button>
+<header>
+  <div class="left">
+    <div class="brand"><img src="/icon.svg" alt="" width="20" height="20" />ReqMod</div>
+    <span class="vr"></span>
+
+    {#if running}
+      <div class="conn">
+        <span class="dot live"></span>
+        <span class="state">Connected</span>
+        {#if site}<span class="site">{site}</span>{/if}
+        <span class="tabs">{st.chrome.tabs.length} tab{st.chrome.tabs.length === 1 ? '' : 's'}</span>
+      </div>
+      <div class="tools">
+        <button class="icon" title="New tab in the connected Chrome" aria-label="New tab" onclick={() => run('newTab')}>
+          <svg width="15" height="15" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon" title="Reload the active tab" aria-label="Reload tab" onclick={() => run('reloadTab')}>
+          <svg width="15" height="15" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5V5h-2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="more">
+          <button class="icon" class:on={menuOpen} title="More" aria-label="More" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>
+            <svg width="15" height="15" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></svg>
+          </button>
+          {#if menuOpen}
+            <div class="menu dialog" role="menu">
+              <button role="menuitem" onclick={() => pick(() => run('disconnect'))}>Close Chrome<span>Rules are kept</span></button>
+              <button role="menuitem" class="danger" onclick={() => pick(onReset)}>Reset profile…<span>Clears logins, cookies, cache</span></button>
+            </div>
+          {/if}
+        </div>
+      </div>
     {:else}
-      <button class="btn sm primary" disabled={st.chrome.state === 'starting'} onclick={() => run('launch')}>Launch Chrome</button>
+      <button class="launch" disabled={starting} onclick={() => run('launch')}>
+        {#if starting}<span class="dot busy"></span>Starting Chrome…{:else}
+          <svg width="14" height="14" viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z" fill="currentColor"/></svg>Launch Chrome{/if}
+      </button>
     {/if}
-    <button class="btn sm ghost reset" title="Wipe the launched Chrome's cookies, logins and cache" onclick={onReset}>Reset</button>
   </div>
 
   <button class="cmd" onclick={() => (st.palette = true)}>
@@ -40,37 +69,73 @@
     <kbd>Ctrl K</kbd>
   </button>
 
-  <button class="rec" class:on={st.recording} onclick={toggleRec} title={st.recording ? 'Pause recording (rules keep working)' : 'Resume recording'}>
-    <span class="rdot"></span>{st.recording ? 'Recording' : 'Paused'}
-  </button>
+  <div class="right">
+    <button class="rules-btn" onclick={() => (st.manager = true)} title="Manage rules">
+      Rules<span class="pill">{st.rules.filter(r => r.enabled).length}/{st.rules.length}</span>
+    </button>
+    <button class="new" onclick={() => (st.editor = {rule: blankRule(), isNew: true, source: null})} title="Create a rule from scratch (or select a request and press E)">
+      <svg width="12" height="12" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>New rule
+    </button>
+    <span class="vr"></span>
+    <button class="rec" class:on={st.recording} onclick={toggleRec} title={st.recording ? 'Pause recording (rules keep working)' : 'Resume recording'}>
+      <span class="rdot"></span>{st.recording ? 'Recording' : 'Paused'}
+    </button>
+  </div>
 </header>
 
 <style>
   header {
-    display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 12px 0 14px;
-    background: var(--panel); border-bottom: 1px solid var(--line); flex: none;
+    display: grid; grid-template-columns: 1fr minmax(240px, 460px) 1fr; align-items: center; gap: 16px;
+    height: 52px; padding: 0 12px 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none;
   }
-  .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: -0.01em; }
-  .session {
-    display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 3px 0 11px;
-    border: 1px solid var(--line); border-radius: 999px; background: var(--raise); font-size: 12px; color: var(--mut);
+  .left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .right { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+  .rules-btn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--raise); font-size: 12.5px; white-space: nowrap; }
+  .rules-btn:hover { border-color: var(--line-strong); background: var(--hover); }
+  .pill { font-size: 11px; color: var(--mod); background: var(--mod-soft); padding: 0 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+  .new {
+    display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 8px; white-space: nowrap;
+    border: 1px solid color-mix(in srgb, var(--acc) 55%, transparent); background: var(--acc-soft); color: var(--txt); font-size: 12.5px; font-weight: 600;
   }
-  .session .txt { margin: 0 6px 0 7px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .session.running .txt { color: var(--txt); }
-  .session .btn { border-radius: 999px; }
-  .reset:hover { color: var(--bad) !important; }
+  .new svg { color: var(--acc); }
+  .new:hover { background: color-mix(in srgb, var(--acc) 26%, transparent); }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
+  .vr { width: 1px; height: 20px; background: var(--line); flex: none; }
+
+  .conn { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
+  .state { color: var(--ok); font-weight: 600; }
+  .site { color: var(--txt); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .tabs { color: var(--dim); white-space: nowrap; }
+  .tools { display: flex; align-items: center; gap: 2px; margin-left: 2px; }
+  .icon { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--mut); }
+  .icon:hover, .icon.on { background: var(--hover); color: var(--txt); }
+  .more { position: relative; }
+  .menu { position: absolute; top: 34px; left: 0; z-index: 30; min-width: 230px; padding: 4px; border-radius: 10px; }
+  .menu button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: none; padding: 7px 10px; border-radius: 7px; font-size: 12.5px; text-align: left; }
+  .menu button span { font-size: 11px; color: var(--dim); }
+  .menu button:hover { background: var(--hover); }
+  .menu .danger { color: var(--bad); }
+
+  .launch {
+    display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 14px; border-radius: 8px; border: 0;
+    background: var(--acc); color: var(--acc-ink); font-weight: 650; font-size: 12.5px; white-space: nowrap;
+  }
+  .launch:hover { filter: brightness(1.08); }
+  .launch:disabled { opacity: 0.8; cursor: default; }
+  .hint { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: none; }
   .dot.live { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); }
-  .dot.busy { background: var(--warn); animation: blink 1s infinite; }
+  .dot.busy { background: var(--acc-ink); animation: blink 1s infinite; }
   @keyframes blink { 50% { opacity: 0.3; } }
+
   .cmd {
-    flex: 1; max-width: 440px; margin: 0 auto; display: flex; align-items: center; gap: 8px;
-    height: 30px; padding: 0 8px 0 11px; border-radius: 8px; background: var(--raise); border: 1px solid var(--line);
-    color: var(--dim); font-size: 12.5px; text-align: left;
+    width: 100%; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 12px;
+    border-radius: 8px; background: var(--raise); border: 1px solid var(--line); color: var(--dim); font-size: 12.5px; text-align: left;
   }
   .cmd:hover { border-color: var(--line-strong); color: var(--mut); }
-  .cmd span { flex: 1; }
-  .rec { display: flex; align-items: center; gap: 7px; background: none; border: 0; color: var(--mut); font-size: 12px; padding: 4px 6px; border-radius: 6px; }
+  .cmd span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .rec { display: flex; align-items: center; gap: 7px; background: none; border: 0; color: var(--mut); font-size: 12px; padding: 5px 8px; border-radius: 7px; white-space: nowrap; }
   .rec:hover { background: var(--hover); }
   .rdot { width: 8px; height: 8px; border-radius: 2px; background: var(--dim); }
   .rec.on .rdot { border-radius: 50%; background: var(--bad); }
