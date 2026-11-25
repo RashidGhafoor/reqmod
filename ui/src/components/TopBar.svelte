@@ -58,7 +58,7 @@
     {:else}
       <button class="launch" disabled={starting} onclick={() => run('launch')}>
         {#if starting}<span class="dot busy"></span>Starting Chrome…{:else}
-          <svg width="14" height="14" viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z" fill="currentColor"/></svg>Launch Chrome{/if}
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.75 5.75h12.5" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="4.25" r=".7" fill="currentColor"/><circle cx="6" cy="4.25" r=".7" fill="currentColor"/><path d="M6.5 8.25 9.25 10 6.5 11.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Launch Chrome{/if}
       </button>
     {/if}
   </div>

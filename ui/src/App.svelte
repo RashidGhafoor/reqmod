@@ -97,7 +97,7 @@
     </section>
   </main>
   <RulesStrip />
-  {#if !st.connected}
+  {#if st.connected === false}
     <div class="offline">Reconnecting to ReqMod…</div>
   {/if}
 </div>

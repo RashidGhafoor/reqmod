@@ -114,10 +114,16 @@
 </script>
 
 <div class="bar">
+  <div class="srow">
   <div class="search">
     <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m11 11 3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     <input id="filter" placeholder="Filter by name, URL, status or method" bind:value={st.text} onkeydown={e => { if (e.key === 'Escape') { st.text = ''; e.currentTarget.blur(); } if (e.key === 'ArrowDown') { e.preventDefault(); scroller.focus(); move(1); } }} />
     <kbd>/</kbd>
+  </div>
+  <button class="clear" onclick={() => call('clear').catch(e => toast(e.message, 'error'))} disabled={!R.list.length} title="Clear the request list (Ctrl+L)" aria-label="Clear request list">
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4 4.25l.6 8.4a1 1 0 0 0 1 .93h4.8a1 1 0 0 0 1-.93l.6-8.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Clear
+  </button>
   </div>
   <div class="chips">
     {#each FILTERS as [k, label]}
@@ -149,7 +155,7 @@
           <h3>Connect a browser to start</h3>
           <p>ReqMod opens a separate Chrome with its own profile. Your everyday Chrome isn’t touched, and logins in this one are kept until you reset it.</p>
           <button class="btn primary big" disabled={st.chrome.state === 'starting'} onclick={() => call('launch').catch(e => toast(e.message, 'error'))}>
-            {st.chrome.state === 'starting' ? 'Starting Chrome…' : 'Launch Chrome'}
+            {#if st.chrome.state !== 'starting'}<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.75 5.75h12.5" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="4.25" r=".7" fill="currentColor"/><circle cx="6" cy="4.25" r=".7" fill="currentColor"/><path d="M6.5 8.25 9.25 10 6.5 11.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>{/if}{st.chrome.state === 'starting' ? 'Starting Chrome…' : 'Launch Chrome'}
           </button>
         {/if}
       {:else}
@@ -195,9 +201,13 @@
 
 <style>
   .bar { padding: 9px 10px 8px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; flex: none; }
-  .search { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px 0 10px; border-radius: 6px; background: var(--raise); border: 1px solid var(--line); color: var(--dim); }
+  .srow { display: flex; gap: 6px; }
+  .search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px 0 10px; border-radius: 6px; background: var(--raise); border: 1px solid var(--line); color: var(--dim); }
   .search:focus-within { border-color: var(--acc); }
   .search input { flex: 1; border: 0; background: none; outline: none; min-width: 0; font-size: 12.5px; color: var(--txt); }
+  .clear { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--raise); color: var(--mut); font-size: 12px; flex: none; }
+  .clear:hover:not(:disabled) { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+  .clear:disabled { opacity: 0.45; cursor: default; }
   .chips { display: flex; gap: 2px; flex-wrap: wrap; }
   .chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 5px; border: 0; background: none; color: var(--mut); font-size: 11.5px; }
   .chip:hover { background: var(--hover); color: var(--txt); }
@@ -246,7 +256,7 @@
   .num { justify-content: flex-end; color: var(--mut); font-variant-numeric: tabular-nums; font-size: 11.5px; }
 
   .logo { margin-bottom: 6px; opacity: 0.9; }
-  .big { height: 34px; padding: 0 18px; margin-top: 10px; font-size: 13px; }
+  .big { height: 34px; padding: 0 18px; margin-top: 10px; font-size: 13px; gap: 8px; }
   .status { flex: none; display: flex; gap: 6px; align-items: center; height: 26px; padding: 0 14px; border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); }
   .sep { color: var(--dim); }
 </style>

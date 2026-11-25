@@ -9,7 +9,7 @@ class Records {
 export const R = new Records();
 
 export const st = $state({
-    connected: false,
+    connected: null,   // null until the first connection attempt finishes
     chrome: {state: 'stopped', tabs: []},
     rules: [],
     selectedKey: null,
