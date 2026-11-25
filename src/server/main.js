@@ -58,7 +58,7 @@ async function launchBrowsing() {
     if (browsing || chromeState === 'starting') return;
     setChrome('starting');
     try {
-        const chrome = await launchChrome({profileDir: PROFILE, args: ['--class=reqmod-browser', '--window-size=1400,900']});
+        const chrome = await launchChrome({profileDir: PROFILE, headless: !!process.env.REQMOD_HEADLESS, args: ['--class=reqmod-browser', '--window-size=1400,900']});
         const cdp = await Cdp.connect(chrome.wsUrl);
         const session = new Session(cdp, store);
         session.on('reqs', recs => broadcast({t: 'reqs', recs}));

@@ -65,7 +65,7 @@ after(async () => {
 });
 
 async function runPage() {
-    const {targetId} = await cdp.send('Target.createTarget', {url: base + '/'});
+    const {targetId} = await session.newTab(base + '/');
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
         const {targetInfos} = await cdp.send('Target.getTargets');
@@ -123,4 +123,31 @@ test('resetProfile removes the profile directory', () => {
     fs.writeFileSync(path.join(dir, 'x'), '1');
     resetProfile(dir);
     assert.equal(fs.existsSync(dir), false);
+});
+
+test('newTab with a URL captures the page document itself and groups by page load', async () => {
+    session.clear();
+    await session.newTab(base + '/?second');
+    const deadline = Date.now() + 10000;
+    let doc;
+    while (Date.now() < deadline && !doc) {
+        doc = session.records().find(r => r.kind === 'doc' && r.url.endsWith('/?second'));
+        await new Promise(r => setTimeout(r, 100));
+    }
+    assert.ok(doc, 'document request captured');
+    assert.ok(doc.group, 'document started a page-load group');
+    await new Promise(r => setTimeout(r, 800));
+    const job = session.records().find(r => r.url.endsWith('/api/job'));
+    assert.equal(job.group, doc.group, 'page requests share the group');
+    assert.ok(session.records().every(r => /^https?:/.test(r.url)), 'only web URLs recorded');
+});
+
+test('reloadTab with no target reloads the tab of the latest page load', async () => {
+    const before = session.groupList().length;
+    const lastUrl = session.groupList().at(-1).url;
+    await session.reloadTab();
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && session.groupList().length === before) await new Promise(r => setTimeout(r, 50));
+    assert.equal(session.groupList().length, before + 1);
+    assert.equal(session.groupList().at(-1).url, lastUrl);
 });

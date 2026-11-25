@@ -9,6 +9,8 @@ import {handlePaused} from './interceptor.js';
 const NETWORK_TARGETS = new Set(['page', 'iframe', 'worker', 'service_worker', 'shared_worker']);
 const AUTO_ATTACH = {autoAttach: true, waitForDebuggerOnStart: true, flatten: true};
 const FLUSH_MS = 100;
+const WEB_URL = /^(https?|wss?):/i;
+const INTERNAL = /^(chrome|chrome-untrusted|chrome-extension|devtools|edge):/i;
 
 function kindOf(type, gql) {
     if (gql) return 'graphql';
@@ -101,11 +103,26 @@ export class Session extends EventEmitter {
             NETWORK_TARGETS.has(s.type) ? this._applyFetch(sid, patterns) : null));
     }
 
+    // Open blank first, then navigate once we're listening, so the page's own
+    // document request is captured too.
     async newTab(url = 'about:blank') {
-        return this.cdp.send('Target.createTarget', {url});
+        const {targetId} = await this.cdp.send('Target.createTarget', {url: 'about:blank'});
+        if (url === 'about:blank') return {targetId};
+        const deadline = Date.now() + 3000;
+        let sid;
+        while (Date.now() < deadline) {
+            sid = [...this.sessions].find(([, s]) => s.targetId === targetId && s.ready)?.[0];
+            if (sid) break;
+            await new Promise(r => setTimeout(r, 25));
+        }
+        await this.cdp.send('Page.navigate', {url}, sid);
+        return {targetId};
     }
 
+    // Without a targetId, reload the tab the user most recently loaded a page in.
     async reloadTab(targetId) {
+        targetId ??= this.groups.get(this.lastGroup)?.targetId
+            ?? [...this.pages.values()].reverse().find(p => !INTERNAL.test(p.url || ''))?.targetId;
         const entry = [...this.sessions].find(([, s]) => s.type === 'page' && (!targetId || s.targetId === targetId));
         if (entry) await this.cdp.send('Page.reload', {}, entry[0]);
     }
@@ -129,6 +146,8 @@ export class Session extends EventEmitter {
         }
         if (info.type === 'page' || info.type === 'iframe') jobs.push(send('Target.setAutoAttach', AUTO_ATTACH));
         await Promise.allSettled(jobs);
+        const entry = this.sessions.get(sessionId);
+        if (entry) entry.ready = true;
         if (waiting) await send('Runtime.runIfWaitingForDebugger').catch(() => {});
     }
 
@@ -193,7 +212,7 @@ export class Session extends EventEmitter {
             prev.duration = Math.round((p.timestamp - prev.ts) * 1000);
             this._store(prev);
         }
-        if (!this.recording) return;
+        if (!this.recording || !WEB_URL.test(p.request.url) || this._internal(s, p)) return;
 
         if (p.type === 'Document' && s.type === 'page' && p.frameId === s.targetId) {
             const g = {id: ++this.groupSeq, url: p.request.url, at: Math.round(p.wallTime * 1000), targetId: s.targetId};
@@ -226,6 +245,13 @@ export class Session extends EventEmitter {
             rec.original = mod.original;
         }
         this._store(rec);
+    }
+
+    // Chrome's own pages (new tab page, settings) make lots of noise; hide them
+    _internal(s, p) {
+        if (INTERNAL.test(p.initiator?.url || '') || INTERNAL.test(p.documentURL || '')) return true;
+        const page = this.pages.get(s.targetId);
+        return !!page && INTERNAL.test(page.url || '') && p.type !== 'Document';
     }
 
     _store(rec) {
