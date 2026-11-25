@@ -1,0 +1,4 @@
+#!/bin/sh
+# Dev launcher; the installed one pins an absolute Node path.
+DIR="$(dirname "$(readlink -f "$0")")"
+exec "${REQMOD_NODE:-node}" "$DIR/../src/server/main.js" "$@"
