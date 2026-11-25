@@ -4,7 +4,7 @@
   import {statusClass, statusText, ms, bytes, clock, hostPath, KIND_LABEL} from '../lib/fmt.js';
   import {editResponse} from '../lib/actions.js';
 
-  const ROW = 26, HEAD = 24;
+  const ROW = 32, HEAD = 30;
   const FILTERS = [
     ['all', 'All', () => true],
     ['api', 'Fetch/XHR', r => r.kind === 'api' || r.kind === 'graphql'],
@@ -19,8 +19,7 @@
 
   // DevTools-style columns; Name flexes, the rest are fixed
   const COLS = [
-    ['name', 'Name'], ['method', 'Method'], ['status', 'Status'], ['kind', 'Type'],
-    ['size', 'Size'], ['duration', 'Time'], ['startedAt', 'Waterfall'],
+    ['method', 'Method'], ['name', 'Name'], ['status', 'Status'], ['size', 'Size'], ['duration', 'Time'],
   ];
   let sortKey = $state('startedAt');
   let sortDir = $state(1);
@@ -164,22 +163,24 @@
           </button>
         {:else}
           {@const r = it.rec}
-          <div class="row" class:odd={it.odd} class:sel={st.selectedKey === r.key} class:failed={r.error || r.status >= 400} class:modrow={r.modifiedBy.length}
+          <div class="row" class:sel={st.selectedKey === r.key} class:failed={r.error || r.status >= 400}
                style:top="{top}px" role="row" aria-selected={st.selectedKey === r.key}
                tabindex="-1" onclick={() => select(r.key)} ondblclick={() => editResponse(r.key)} onkeydown={() => {}}>
+            <span class="c c-method"><span class="mp meth-{r.method}">{r.method}</span></span>
             <span class="c c-name" title={r.url}>
-              {#if r.modifiedBy.length}<span class="mdot" title="Modified by a rule"></span>{/if}
               <span class="nm">{r.name}</span>
+              {#if r.modifiedBy.length}<span class="mtag">modified</span>{/if}
+              <span class="tp">{typeLabel(r)}</span>
               <span class="hp">{r.host}</span>
             </span>
-            <span class="c c-method mono meth-{r.method}">{r.method}</span>
-            <span class="c c-status mono {statusClass(r)}">{statusText(r)}</span>
-            <span class="c c-kind">{typeLabel(r)}</span>
+            <span class="c c-status mono {statusClass(r)}"><span class="sd"></span>{statusText(r)}</span>
             <span class="c c-size num">{r.fromCache ? 'cache' : bytes(r.size)}</span>
-            <span class="c c-duration num">{ms(r.duration)}</span>
-            <span class="c c-startedAt"><span class="wf"><i class:m={r.modifiedBy.length} class:e={r.error || r.status >= 500}
-              style:left="{Math.min(98, ((r.startedAt - it.start) / it.span) * 100)}%"
-              style:width="{Math.max(2, ((r.duration ?? 0) / it.span) * 100)}%"></i></span></span>
+            <span class="c c-duration">
+              <span class="num t">{ms(r.duration)}</span>
+              <span class="wf"><i class:m={r.modifiedBy.length} class:e={r.error || r.status >= 500}
+                style:left="{Math.min(96, ((r.startedAt - it.start) / it.span) * 100)}%"
+                style:width="{Math.max(4, ((r.duration ?? 0) / it.span) * 100)}%"></i></span>
+            </span>
           </div>
         {/if}
       {/each}
@@ -205,47 +206,50 @@
   .chip.modk.on { background: var(--mod-soft); color: var(--mod); }
 
   /* shared column grid for header + rows */
-  .cols, .row { display: grid; grid-template-columns: minmax(120px, 1fr) 58px 50px 62px 62px 58px 76px; }
-  .cols { flex: none; height: 26px; background: var(--raise); border-bottom: 1px solid var(--line); }
-  .cols .c { border: 0; border-right: 1px solid var(--line); background: none; text-align: left; padding: 0 8px; font-size: 11.5px; color: var(--mut); white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 4px; }
-  .cols .c:last-child { border-right: 0; }
-  .cols .c:hover { background: var(--hover); color: var(--txt); }
-  .cols .c.sorted { color: var(--txt); }
-  .arr { font-size: 8px; color: var(--mut); }
+  .cols, .row { display: grid; grid-template-columns: 70px minmax(120px, 1fr) 62px 62px 96px; }
+  .cols { flex: none; height: 28px; padding: 0 6px; border-bottom: 1px solid var(--line); }
+  .cols .c { border: 0; background: none; text-align: left; padding: 0 8px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 4px; }
+  .cols .c:hover, .cols .c.sorted { color: var(--mut); }
+  .cols .c.c-size, .cols .c.c-duration { justify-content: flex-end; }
+  .arr { font-size: 8px; }
 
   .list { flex: 1; min-height: 0; position: relative; outline: none; }
   .spacer { position: relative; }
   .head {
-    position: absolute; left: 0; right: 0; height: 24px; display: flex; align-items: center; gap: 6px;
-    padding: 0 10px; border: 0; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--mut);
-    font-size: 11px; text-align: left;
+    position: absolute; left: 0; right: 0; height: 30px; display: flex; align-items: center; gap: 8px;
+    padding: 0 14px; border: 0; background: none; color: var(--dim); font-size: 11px; text-align: left;
   }
-  .head:hover { color: var(--txt); background: var(--hover); }
-  .caret { transition: transform 0.12s; width: 10px; color: var(--dim); }
+  .head::after { content: ""; order: 2; flex: 1; height: 1px; background: var(--line); }
+  .head:hover { color: var(--mut); }
+  .caret { transition: transform 0.12s; width: 10px; order: 0; }
   .caret.shut { transform: rotate(-90deg); }
-  .gl { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; }
-  .gc { color: var(--dim); font-variant-numeric: tabular-nums; }
+  .gl { order: 1; white-space: nowrap; font-weight: 600; color: var(--mut); }
+  .gc { order: 3; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-  .row { position: absolute; left: 0; right: 0; height: 26px; align-items: center; cursor: default; font-size: 12px; }
-  .row.odd { background: var(--zebra); }
+  .row { position: absolute; left: 6px; right: 6px; height: 30px; margin-top: 1px; align-items: center; cursor: default; font-size: 12.5px; border-radius: 6px; padding: 0 0; }
   .row:hover { background: var(--hover); }
-  .row.sel { background: var(--sel); }
+  .row.sel { background: var(--sel); box-shadow: inset 2px 0 var(--acc); }
   .row.failed .nm { color: var(--bad); }
-  .row .c { padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid color-mix(in srgb, var(--line) 55%, transparent); height: 100%; display: flex; align-items: center; }
-  .row .c:last-child { border-right: 0; }
+  .row .c { padding: 0 8px; white-space: nowrap; overflow: hidden; height: 100%; display: flex; align-items: center; }
+  .mp {
+    font: 600 10px var(--mono); letter-spacing: 0.02em; padding: 2px 6px; border-radius: 4px;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+  }
   .c-name { gap: 7px; min-width: 0; }
   .nm { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
-  .hp { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; flex: 1 1 0; min-width: 0; }
-  .mdot { width: 7px; height: 7px; border-radius: 50%; background: var(--mod); flex: none; }
-  .c-method { font-size: 11px; font-weight: 600; }
-  .c-status { font-size: 11.5px; font-weight: 600; }
-  .c-kind { color: var(--mut); font-size: 11.5px; }
+  .mtag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--mod-soft); color: var(--mod); flex: none; }
+  .tp { font-size: 10.5px; color: var(--dim); flex: none; }
+  .hp { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; flex: 1 1 0; min-width: 0; text-align: right; opacity: 0.8; }
+  .c-status { gap: 6px; font-size: 11.5px; font-weight: 600; }
+  .sd { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
   .num { justify-content: flex-end; color: var(--mut); font-variant-numeric: tabular-nums; font-size: 11.5px; }
-  .wf { position: relative; width: 100%; height: 8px; }
-  .wf i { position: absolute; top: 1px; height: 6px; min-width: 2px; border-radius: 1px; background: color-mix(in srgb, var(--acc) 80%, transparent); }
+  .row .c.c-duration { flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; }
+  .c-duration .t { display: block; text-align: right; line-height: 1; }
+  .wf { position: relative; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .wf i { position: absolute; top: 0; height: 3px; border-radius: 2px; background: var(--acc); }
   .wf i.m { background: var(--mod); }
   .wf i.e { background: var(--bad); }
 
-  .status { flex: none; display: flex; gap: 6px; align-items: center; height: 24px; padding: 0 10px; border-top: 1px solid var(--line); font-size: 11px; color: var(--mut); background: var(--raise); }
+  .status { flex: none; display: flex; gap: 6px; align-items: center; height: 26px; padding: 0 14px; border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); }
   .sep { color: var(--dim); }
 </style>

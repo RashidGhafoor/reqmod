@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ReqMod
+GenericName=HTTP request modifier
+Comment=Inspect and modify a clean Chrome's network traffic
+Exec=@BIN@
+Icon=reqmod
+Terminal=false
+Categories=Development;Network;
+Keywords=requestly;http;proxy;mock;network;devtools;
+StartupWMClass=reqmod
