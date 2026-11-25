@@ -7,7 +7,14 @@ import {describe} from './rules/presets.js';
 import {handlePaused} from './interceptor.js';
 
 const NETWORK_TARGETS = new Set(['page', 'iframe', 'worker', 'service_worker', 'shared_worker']);
-const AUTO_ATTACH = {autoAttach: true, waitForDebuggerOnStart: true, flatten: true};
+// Never attach to cross-site iframes (that's where human-verification widgets
+// live, and they fail when a debugger is attached) or to Chrome's own UI.
+// The page itself, its workers and service workers are still captured.
+const ATTACH_FILTER = [
+    {type: 'iframe', exclude: true}, {type: 'browser', exclude: true}, {type: 'tab', exclude: true},
+    {type: 'browser_ui', exclude: true}, {type: 'other', exclude: true}, {},
+];
+const AUTO_ATTACH = {autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: ATTACH_FILTER};
 const FLUSH_MS = 100;
 const WEB_URL = /^(https?|wss?):/i;
 const INTERNAL = /^(chrome|chrome-untrusted|chrome-extension|devtools|edge):/i;
@@ -139,10 +146,13 @@ export class Session extends EventEmitter {
             : this.cdp.send('Fetch.disable', {}, sid);
     }
 
-    async _attach(sessionId, info, waiting) {
-        if (info.type !== 'page' && isHandsOff(info.url)) {
+    // parentSid: the session that auto-attached this one (undefined = browser).
+    // A child session can only be released through its parent.
+    async _attach(sessionId, info, waiting, parentSid) {
+        if (!NETWORK_TARGETS.has(info.type) || info.type === 'iframe'
+            || (info.type !== 'page' && (isHandsOff(info.url) || INTERNAL.test(info.url || '')))) {
             if (waiting) await this.cdp.send('Runtime.runIfWaitingForDebugger', {}, sessionId).catch(() => {});
-            await this.cdp.send('Target.detachFromTarget', {sessionId}).catch(() => {});
+            await this.cdp.send('Target.detachFromTarget', {sessionId}, parentSid).catch(() => {});
             return;
         }
         this.sessions.set(sessionId, {targetId: info.targetId, type: info.type});
@@ -153,7 +163,7 @@ export class Session extends EventEmitter {
             const patterns = patternsFor(this.store.rules());
             if (patterns.length) jobs.push(send('Fetch.enable', {patterns}));
         }
-        if (info.type === 'page' || info.type === 'iframe') jobs.push(send('Target.setAutoAttach', AUTO_ATTACH));
+        if (info.type === 'page') jobs.push(send('Target.setAutoAttach', AUTO_ATTACH));
         await Promise.allSettled(jobs);
         const entry = this.sessions.get(sessionId);
         if (entry) entry.ready = true;
@@ -163,7 +173,7 @@ export class Session extends EventEmitter {
     _onEvent(method, p, sid) {
         switch (method) {
         case 'Target.attachedToTarget':
-            this._attach(p.sessionId, p.targetInfo, p.waitingForDebugger);
+            this._attach(p.sessionId, p.targetInfo, p.waitingForDebugger, sid);
             return;
         case 'Target.detachedFromTarget':
             this.sessions.delete(p.sessionId);
