@@ -48,7 +48,7 @@ let uiWindow = null;            // {chrome, cdp}
 let ui;
 let rulesTimer = null;
 
-const chromeInfo = () => ({state: chromeState, tabs: browsing?.session.tabs() ?? []});
+const chromeInfo = () => ({state: chromeState, tabs: browsing?.session.tabs() ?? [], capturing: !!browsing?.session.capturing});
 const broadcast = obj => ui?.broadcast(obj);
 const sendRules = () => broadcast({t: 'rules', rules: store.rules()});
 const sendRulesSoon = () => { if (!rulesTimer) rulesTimer = setTimeout(() => { rulesTimer = null; sendRules(); }, 500); };
@@ -67,6 +67,7 @@ async function launchBrowsing() {
         session.on('cleared', () => broadcast({t: 'cleared'}));
         session.on('tabs', () => broadcast({t: 'chrome', chrome: chromeInfo()}));
         session.on('rules-hit', sendRulesSoon);
+        session.on('capture', () => broadcast({t: 'chrome', chrome: chromeInfo()}));
         browsing = {chrome, cdp, session};
         chrome.proc.once('exit', () => {
             session.stop();
@@ -143,7 +144,12 @@ const rpc = {
         return store.rules().length;
     },
     launch: () => launchBrowsing(),
-    disconnect: () => stopBrowsing(),
+    closeChrome: () => stopBrowsing(),
+    async capture({on}) {
+        if (!browsing) throw new Error('Launch Chrome first');
+        await browsing.session.capture(on);
+        return !!on;
+    },
     async newTab({url}) {
         if (!browsing) { await launchBrowsing(); return; }
         await browsing.session.newTab(url || 'about:blank');

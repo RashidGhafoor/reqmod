@@ -147,7 +147,11 @@
   {#if items.length === 0}
     <div class="empty">
       {#if R.list.length === 0}
-        {#if st.chrome.state === 'running'}
+        {#if st.chrome.state === 'running' && !st.chrome.capturing}
+          <h3>Chrome is open, not capturing yet</h3>
+          <p>Log in or pass any human verification in that window first. Then connect to start seeing requests and applying rules.</p>
+          <button class="btn primary big connectbig" onclick={() => call('capture', {on: true}).catch(e => toast(e.message, 'error'))}>Connect</button>
+        {:else if st.chrome.state === 'running'}
           <h3>Waiting for traffic</h3>
           <p>Browse in the connected Chrome window and requests show up here, newest first.</p>
         {:else}
@@ -258,6 +262,7 @@
   .logo { margin-bottom: 6px; opacity: 0.9; }
   .big { height: 36px; padding: 0 18px 0 15px; margin-top: 12px; font-size: 13px; font-weight: 600; line-height: 1; gap: 8px; }
   .big :global(.ic) { flex: none; display: block; }
+  .connectbig { background: var(--ok); border-color: var(--ok); color: #0b2418; }
   .status { flex: none; display: flex; gap: 6px; align-items: center; height: 26px; padding: 0 14px; border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); }
   .sep { color: var(--dim); }
 </style>

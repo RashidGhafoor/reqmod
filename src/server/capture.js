@@ -54,16 +54,34 @@ export class Session extends EventEmitter {
         this.pendingMods = new Map();   // key -> {applied, original}
         this.pages = new Map();         // targetId -> {targetId, url, title}
         this.recording = true;
+        this.capturing = false;
         this.dirty = new Set();
         this.flushTimer = null;
         this.groupSeq = 0;
         this._onEvent = this._onEvent.bind(this);
     }
 
+    // start() only lists tabs; nothing is attached until capture(true), so the
+    // user can log in (and pass human verification) in an untouched browser.
     async start() {
         this.cdp.on('event', this._onEvent);
         await this.cdp.send('Target.setDiscoverTargets', {discover: true});
-        await this.cdp.send('Target.setAutoAttach', AUTO_ATTACH);
+    }
+
+    async capture(on) {
+        on = !!on;
+        if (on === this.capturing) return;
+        this.capturing = on;
+        if (on) {
+            await this.cdp.send('Target.setAutoAttach', AUTO_ATTACH);
+        } else {
+            await this.cdp.send('Target.setAutoAttach', {autoAttach: false, waitForDebuggerOnStart: false, flatten: true});
+            // Detaching a top-level session also drops its child workers
+            const top = [...this.sessions].filter(([, s]) => !s.parent).map(([sid]) => sid);
+            this.sessions.clear();
+            await Promise.allSettled(top.map(sessionId => this.cdp.send('Target.detachFromTarget', {sessionId})));
+        }
+        this.emit('capture', on);
     }
 
     stop() {
@@ -117,6 +135,7 @@ export class Session extends EventEmitter {
     // Open blank first, then navigate once we're listening, so the page's own
     // document request is captured too.
     async newTab(url = 'about:blank') {
+        if (!this.capturing) return this.cdp.send('Target.createTarget', {url});
         const {targetId} = await this.cdp.send('Target.createTarget', {url: 'about:blank'});
         if (url === 'about:blank') return {targetId};
         const deadline = Date.now() + 3000;
@@ -135,7 +154,12 @@ export class Session extends EventEmitter {
         targetId ??= this.groups.get(this.lastGroup)?.targetId
             ?? [...this.pages.values()].reverse().find(p => !INTERNAL.test(p.url || ''))?.targetId;
         const entry = [...this.sessions].find(([, s]) => s.type === 'page' && (!targetId || s.targetId === targetId));
-        if (entry) await this.cdp.send('Page.reload', {}, entry[0]);
+        if (entry) return this.cdp.send('Page.reload', {}, entry[0]);
+        // Not capturing: attach just long enough to reload
+        targetId ??= [...this.pages.values()].reverse().find(p => !INTERNAL.test(p.url || ''))?.targetId;
+        if (!targetId) return;
+        const {sessionId} = await this.cdp.send('Target.attachToTarget', {targetId, flatten: true});
+        await this.cdp.send('Page.reload', {}, sessionId).finally(() => this.cdp.send('Target.detachFromTarget', {sessionId}).catch(() => {}));
     }
 
     // ---- internals --------------------------------------------------------
@@ -155,7 +179,12 @@ export class Session extends EventEmitter {
             await this.cdp.send('Target.detachFromTarget', {sessionId}, parentSid).catch(() => {});
             return;
         }
-        this.sessions.set(sessionId, {targetId: info.targetId, type: info.type});
+        if (!this.capturing) {
+            if (waiting) await this.cdp.send('Runtime.runIfWaitingForDebugger', {}, sessionId).catch(() => {});
+            await this.cdp.send('Target.detachFromTarget', {sessionId}, parentSid).catch(() => {});
+            return;
+        }
+        this.sessions.set(sessionId, {targetId: info.targetId, type: info.type, parent: parentSid});
         const send = (m, p) => this.cdp.send(m, p, sessionId);
         const jobs = [];
         if (NETWORK_TARGETS.has(info.type)) {

@@ -6,6 +6,7 @@
 
   let menuOpen = $state(false);
   const running = $derived(st.chrome.state === 'running');
+  const capturing = $derived(running && st.chrome.capturing);
   const starting = $derived(st.chrome.state === 'starting');
 
   const site = $derived.by(() => {
@@ -31,11 +32,21 @@
 
     {#if running}
       <div class="conn">
-        <span class="dot live"></span>
-        <span class="state">Connected</span>
+        {#if capturing}
+          <span class="dot live"></span>
+          <span class="state">Connected</span>
+        {:else}
+          <span class="dot idle"></span>
+          <span class="state idle">Chrome open</span>
+        {/if}
         {#if site}<span class="site">{site}</span>{/if}
         <span class="tabs">{st.chrome.tabs.length} tab{st.chrome.tabs.length === 1 ? '' : 's'}</span>
       </div>
+      {#if !capturing}
+        <button class="connect" onclick={() => run('capture', {on: true})} title="Start capturing and applying rules in the open Chrome">
+          <svg class="ic" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M6 1h1v3H6zM9 1h1v3H9zM4 4h8v3a4 4 0 0 1-3.5 3.97V15h-1v-4.03A4 4 0 0 1 4 7z"/></svg>Connect
+        </button>
+      {/if}
       <div class="tools">
         <button class="icon" title="New tab in the connected Chrome" aria-label="New tab" onclick={() => run('newTab')}>
           <svg width="15" height="15" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -49,14 +60,17 @@
           </button>
           {#if menuOpen}
             <div class="menu dialog" role="menu">
-              <button role="menuitem" onclick={() => pick(() => run('disconnect'))}>Close Chrome<span>Rules are kept</span></button>
+              {#if capturing}
+                <button role="menuitem" onclick={() => pick(() => run('capture', {on: false}))}>Disconnect<span>Stop capturing; Chrome stays open (e.g. to log in)</span></button>
+              {/if}
+              <button role="menuitem" onclick={() => pick(() => run('closeChrome'))}>Close Chrome<span>Rules are kept</span></button>
               <button role="menuitem" class="danger" onclick={() => pick(onReset)}>Reset profile…<span>Clears logins, cookies, cache</span></button>
             </div>
           {/if}
         </div>
       </div>
     {:else}
-      <button class="launch" disabled={starting} onclick={() => run('launch')}>
+      <button class="launch" disabled={starting || !st.connected} onclick={() => run('launch')}>
         {#if starting}<span class="dot busy"></span>Starting Chrome…{:else}
           <svg class="ic" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm-1 4v6a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6H2Z"/><path fill="currentColor" d="M6 7v5l4.5-2.5z"/></svg>Launch Chrome{/if}
       </button>
@@ -103,7 +117,15 @@
   .vr { width: 1px; height: 20px; background: var(--line); flex: none; }
 
   .conn { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
-  .state { color: var(--ok); font-weight: 600; }
+  .state { color: var(--ok); font-weight: 600; white-space: nowrap; }
+  .state.idle { color: var(--mut); }
+  .dot.idle { background: var(--warn); }
+  .connect {
+    display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 13px 0 11px; border-radius: 8px; border: 0;
+    background: var(--ok); color: #0b2418; font-weight: 600; font-size: 13px; line-height: 1; white-space: nowrap;
+  }
+  .connect:hover { filter: brightness(1.08); }
+  .connect :global(.ic) { flex: none; display: block; }
   .site { color: var(--txt); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .tabs { color: var(--dim); white-space: nowrap; }
   .tools { display: flex; align-items: center; gap: 2px; margin-left: 2px; }

@@ -55,6 +55,7 @@ before(async () => {
     cdp = await Cdp.connect(chrome.wsUrl);
     session = new Session(cdp, store);
     await session.start();
+    await session.capture(true);
 });
 
 after(async () => {
@@ -150,4 +151,25 @@ test('reloadTab with no target reloads the tab of the latest page load', async (
     while (Date.now() < deadline && session.groupList().length === before) await new Promise(r => setTimeout(r, 50));
     assert.equal(session.groupList().length, before + 1);
     assert.equal(session.groupList().at(-1).url, lastUrl);
+});
+
+test('capture off detaches everything; nothing is recorded or modified', async () => {
+    await session.capture(false);
+    assert.equal(session.sessions.size, 0);
+    session.clear();
+    store.upsert({...store.get('patch'), enabled: true});
+    const {targetId} = await session.newTab(base + '/?off');
+    const deadline = Date.now() + 15000;
+    let out;
+    while (Date.now() < deadline && !out) {
+        const {targetInfos} = await cdp.send('Target.getTargets');
+        const t = targetInfos.find(x => x.targetId === targetId);
+        if (t?.title?.startsWith('done:')) out = JSON.parse(t.title.slice(5));
+        else await new Promise(r => setTimeout(r, 100));
+        if (t) assert.equal(t.attached, false, 'tab is not attached while capture is off');
+    }
+    assert.equal(JSON.parse(out.job.body).job.budget, 1500, 'rules do not apply while disconnected');
+    assert.equal(session.records().length, 0);
+    await session.capture(true);
+    assert.ok(session.sessions.size > 0, 'reconnect attaches again');
 });

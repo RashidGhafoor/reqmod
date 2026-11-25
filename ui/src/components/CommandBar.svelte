@@ -16,6 +16,9 @@
     st.chrome.state === 'running'
       ? {label: 'Open a new tab in Chrome', hint: 'Chrome', run: () => run('newTab')}
       : {label: 'Launch Chrome', hint: 'Chrome', run: () => run('launch')},
+    ...(st.chrome.state === 'running' ? [st.chrome.capturing
+      ? {label: 'Disconnect (stop capturing)', hint: 'Chrome', run: () => run('capture', {on: false})}
+      : {label: 'Connect (start capturing)', hint: 'Chrome', run: () => run('capture', {on: true})}] : []),
     {label: 'Reload the active tab', hint: 'Chrome', run: () => run('reloadTab')},
     {label: 'Reset Chrome profile…', hint: 'Chrome', run: onReset},
     {label: 'Clear request list', hint: 'Ctrl L', run: () => run('clear')},
