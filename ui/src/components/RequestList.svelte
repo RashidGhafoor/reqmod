@@ -175,7 +175,7 @@
                 <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M5 7V5a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1Zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2Z"/></svg>
               </span>{/if}
               {#if r.modifiedBy.length}
-                <span class="rule" title="Changed by: {r.modifiedBy.map(ruleName).join(', ')}">✓ {r.modifiedBy.length === 1 ? ruleName(r.modifiedBy[0]) : `${r.modifiedBy.length} rules`}</span>
+                <span class="rule" title="Changed by: {r.modifiedBy.map(ruleName).join(', ')}">✓{#if r.modifiedBy.length > 1} {r.modifiedBy.length}{/if}</span>
               {/if}
             </span>
             <span class="c c-status mono {statusClass(r)}">{statusText(r)}</span>

@@ -171,7 +171,9 @@ export class ProxyEngine extends EventEmitter {
 
     detail(key) {
         const r = this.recs.get(key);
-        return r && {...summary(r), reqHeaders: r.reqHeaders, resHeaders: r.resHeaders, hasPostData: !!r.reqBody?.length};
+        return r && {...summary(r), reqHeaders: r.reqHeaders, resHeaders: r.resHeaders, hasPostData: !!r.reqBody?.length,
+            headerMarks: {req: r.marks?.req || {}, res: r.marks?.res || {}},
+            removedHeaders: {req: r.removed?.req || {}, res: r.removed?.res || {}}};
     }
 
     async getBody(key) {
@@ -298,7 +300,11 @@ export class ProxyEngine extends EventEmitter {
                 req.socket.destroy();
                 return;
             }
-            if (a.headers) headerList = Object.entries(a.headers).map(([k, v]) => [k, String(v)]);
+            if (a.headers) {
+                if (rec) this._markHeaders(rec, 'req', reqRules.filter(r => a.applied.includes(r.id)), headerList);
+                headerList = Object.entries(a.headers).map(([k, v]) => [k, String(v)]);
+                if (rec) rec.reqHeaders = toObj(headerList);   // show what was actually sent
+            }
             if (a.postData !== undefined) body = Buffer.from(a.postData, 'utf8');
         }
         if (body !== reqBody || hasHeader(headerList, 'content-length')) {
@@ -407,6 +413,7 @@ export class ProxyEngine extends EventEmitter {
             return;
         }
         this._applied(rec, out.applied);
+        if (rec) this._markHeaders(rec, 'res', resRules.filter(r => out.applied.includes(r.id)), upHeaders);
         const bodyChanged = needsBody && out.body !== text;
         const payload = bodyChanged ? Buffer.from(out.body, 'utf8') : raw;
         let headers = out.headers.map(h => [h.name, h.value]).filter(([k]) => !HOP_BY_HOP.has(k.toLowerCase()));
@@ -491,6 +498,28 @@ export class ProxyEngine extends EventEmitter {
         }
         this._touch(rec);
         return rec;
+    }
+
+    // Which headers the applied rules added, changed or removed (for the details view)
+    _markHeaders(rec, side, rules, before) {
+        const key = side === 'req' ? 'request' : 'response';
+        const old = new Map(before.map(([k, v]) => [k.toLowerCase(), v]));
+        const marks = (rec.marks ??= {})[side] ??= {};
+        const removed = (rec.removed ??= {})[side] ??= {};
+        for (const r of rules) {
+            const act = r.actions?.[key];
+            if (!act) continue;
+            for (const name of act.removeHeaders || []) {
+                const n = name.toLowerCase();
+                if (old.has(n)) { marks[n] = 'removed'; removed[n] = old.get(n); }
+            }
+            for (const [name, value] of Object.entries(act.setHeaders || {})) {
+                const n = name.toLowerCase();
+                if (!old.has(n)) marks[n] = 'added';
+                else if (String(old.get(n)) !== String(value)) marks[n] = 'changed';
+                delete removed[n];
+            }
+        }
     }
 
     _applied(rec, ids) {

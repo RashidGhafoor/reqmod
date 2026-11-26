@@ -314,3 +314,19 @@ test('pausing all rules: nothing applies, hits unchanged; lastHitAt recorded on 
     const {summary} = await import('../src/server/proxy/engine.js');
     assert.equal(summary(rec('/api/job')).groupHost, `localhost:${httpsPort}`);
 });
+
+test('headers changed by rules are marked in the details (added / changed / removed)', async () => {
+    rule('hm', {pathContains: '/api/job'}, {
+        request: {setHeaders: {'X-Flag': 'on', 'Accept': 'text/plain'}, removeHeaders: ['x-remove-me']},
+        response: {setHeaders: {'X-Served-By': 'reqmod'}, removeHeaders: ['content-type']},
+    });
+    await viaProxy(`https://localhost:${httpsPort}/api/job`, {headers: {accept: 'application/json', 'x-remove-me': '1'}});
+    await settle();
+    const d = engine.detail(rec('/api/job').key);
+    assert.deepEqual(d.headerMarks.req, {'x-flag': 'added', accept: 'changed', 'x-remove-me': 'removed'});
+    assert.deepEqual(d.headerMarks.res, {'x-served-by': 'added', 'content-type': 'removed'});
+    assert.equal(d.reqHeaders['X-Flag'], 'on', 'request headers shown as actually sent');
+    assert.equal(d.removedHeaders.req['x-remove-me'], '1', 'removed request header keeps its old value');
+    assert.equal(d.removedHeaders.res['content-type'], 'application/json');
+    store.remove('hm');
+});
