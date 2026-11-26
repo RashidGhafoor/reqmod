@@ -181,6 +181,7 @@ export class ProxyEngine extends EventEmitter {
         if (!r) throw new Error('Request no longer in the list');
         const out = {body: null, base64: false, original: r.original ?? null, postData: null, truncated: !!r.truncated};
         if (r.reqBody?.length) out.postData = r.reqBody.toString('utf8');
+        if (r.reqBodyOriginal) out.originalPostData = r.reqBodyOriginal.toString('utf8');
         if (r.resBody) {
             let buf = r.resBody;
             if (r.resEncoding) { try { buf = decode(buf, r.resEncoding); } catch { /* show raw */ } }
@@ -305,7 +306,10 @@ export class ProxyEngine extends EventEmitter {
                 headerList = Object.entries(a.headers).map(([k, v]) => [k, String(v)]);
                 if (rec) rec.reqHeaders = toObj(headerList);   // show what was actually sent
             }
-            if (a.postData !== undefined) body = Buffer.from(a.postData, 'utf8');
+            if (a.postData !== undefined) {
+                body = Buffer.from(a.postData, 'utf8');
+                if (rec) { rec.reqBodyOriginal = reqBody; rec.reqBody = body; }   // show what was sent
+            }
         }
         if (body !== reqBody || hasHeader(headerList, 'content-length')) {
             headerList = headerList.filter(([k]) => !['content-length', 'transfer-encoding'].includes(k.toLowerCase()));

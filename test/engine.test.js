@@ -347,3 +347,13 @@ test('JSON request body field edit reaches the server; other fields stay live', 
     assert.deepEqual(JSON.parse(r.body.toString()), {amount: 0, currency: 'PKR'});
     store.remove('bp');
 });
+
+test('details show the request body actually sent, plus the original when a rule changed it', async () => {
+    rule('sb', {pathContains: '/echo-body'}, {request: {bodyPatch: [{op: 'replace', path: '/n', value: 2}]}});
+    await viaProxy(`https://localhost:${httpsPort}/echo-body`, {method: 'POST', headers: {'content-type': 'application/json'}, body: '{"n":1}'});
+    await settle();
+    const b = await engine.getBody(rec('/echo-body').key);
+    assert.equal(b.postData, '{"n":2}', 'sent body');
+    assert.equal(b.originalPostData, '{"n":1}', 'original body');
+    store.remove('sb');
+});

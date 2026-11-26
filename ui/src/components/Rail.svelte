@@ -4,7 +4,7 @@
 </script>
 
 <nav aria-label="Pages">
-  <button class:on={st.page === 'traffic'} onclick={() => { st.page = 'traffic'; }} title="Traffic">
+  <button class:on={st.page === 'traffic'} onclick={() => { st.page = 'traffic'; st.editor = null; }} title="Traffic">
     <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.5v11m0 0L2.5 11M5 13.5 7.5 11M11 13.5v-11m0 0L8.5 5M11 2.5 13.5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span>Traffic</span>
   </button>

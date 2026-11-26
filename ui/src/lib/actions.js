@@ -25,7 +25,9 @@ export async function openEditor(key, focus = 'body') {
     const rec = byKey(key);
     if (!rec || rec.protected) return;
     try {
-        const d = await loadDetail(key);
+        const d0 = await loadDetail(key);
+        // rules work from the page's original request, not the already-changed one
+        const d = {...d0, postData: d0.originalPostData ?? d0.postData};
         const req = {method: d.detail.method, url: d.detail.url, postData: d.postData ?? undefined};
         const existing = focus === 'body' && rec.modifiedBy.length === 1 ? st.rules.find(r => r.id === rec.modifiedBy[0]) : null;
         let rule;

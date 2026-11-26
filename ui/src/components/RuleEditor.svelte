@@ -1,13 +1,13 @@
 <script>
   // Rule editor side panel: WHEN <conditions> THEN <change cards>.
   import {onDestroy, onMount, untrack} from 'svelte';
-  import {st, R, toast} from '../lib/store.svelte.js';
+  import {st, toast} from '../lib/store.svelte.js';
   import {call} from '../lib/api.js';
   import {run} from '../lib/actions.js';
   import {openMenu} from '../lib/menus.js';
   import {editor as makeEditor} from '../lib/cm.js';
   import {pretty} from '../lib/fmt.js';
-  import {bodyAction, REQUEST_TYPES, previewMatch, parseGraphql, formatGraphql} from '../lib/rules.js';
+  import {bodyAction, REQUEST_TYPES, parseGraphql, formatGraphql} from '../lib/rules.js';
   import {diff} from '$shared/jsonpatch.js';
   import {applyPatch} from '$shared/jsonpatch.js';
   import HeaderRows from './HeaderRows.svelte';
@@ -52,12 +52,6 @@
     ], {minWidth: 200});
   }
 
-  const matchCount = $derived.by(() => {
-    const r = $state.snapshot(rule);
-    let n = 0;
-    for (const rec of R.list) if (!rec.protected && previewMatch(r, rec)) n++;
-    return n;
-  });
 
   // ---- THEN: change cards ---------------------------------------------------
   const textOf = s => (s?.base64 ? safeDecode(s.body) : s?.body);
@@ -158,12 +152,12 @@
   $effect(() => {
     gqView?.destroy(); gqView = null;
     if (!gqHost) return;
-    gqView = makeEditor(gqHost, untrack(() => gqlQuery), {isJson: false, onChange: v => { gqlQuery = v; }});
+    gqView = makeEditor(gqHost, untrack(() => gqlQuery), {original: srcGql ? origQuery : null, isJson: false, onChange: v => { gqlQuery = v; }});
   });
   $effect(() => {
     gvView?.destroy(); gvView = null;
     if (!gvHost) return;
-    gvView = makeEditor(gvHost, untrack(() => gqlVars), {isJson: true, onChange: v => { gqlVars = v; }});
+    gvView = makeEditor(gvHost, untrack(() => gqlVars), {original: srcGql && !gqlVarsRaw ? JSON.stringify(srcGql.variables, null, 2) : null, isJson: true, onChange: v => { gqlVars = v; }});
   });
   $effect(() => {
     const ex = exact;
@@ -334,14 +328,9 @@
           <button class="add" onclick={addMenu}>+ condition</button>
         </div>
       </div>
-      <div class="line then">
-        <span class="kw">Then</span>
-        {#if noConditions}
-          <span class="warnc">⚠ Every request on every site, including page loads</span>
-        {:else}
-          <span class="mut">apply the changes below · <b>{matchCount}</b> request{matchCount === 1 ? '' : 's'} in the list match{matchCount === 1 ? 'es' : ''}</span>
-        {/if}
-      </div>
+      {#if noConditions}
+        <div class="line then"><span class="warnc">⚠ Every request on every site, including page loads</span></div>
+      {/if}
     </section>
 
     {#each cards as k (k)}

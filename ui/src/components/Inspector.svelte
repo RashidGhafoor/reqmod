@@ -32,6 +32,32 @@
   });
 
   const changedBy = $derived(rec ? rec.modifiedBy.map(id => st.rules.find(r => r.id === id)).filter(Boolean) : []);
+  function openRules(e) {
+    if (changedBy.length === 1) return editRule(changedBy[0]);
+    openMenu(e, changedBy.map(r => ({label: r.name, run: () => editRule(r)})), {minWidth: 220});
+  }
+
+  // When a rule changed the request (not the response), compare the response
+  // with the last response to the same request that had no rules applied.
+  const baselineRec = $derived.by(() => {
+    if (!rec || !rec.modifiedBy.length) return null;
+    let best = null;
+    for (const r of R.list) {
+      if (r.key === rec.key || r.modifiedBy.length || r.method !== rec.method || r.url !== rec.url || r.name !== rec.name) continue;
+      if (r.status == null || r.error) continue;
+      if (!best || r.startedAt > best.startedAt) best = r;
+    }
+    return best;
+  });
+  let baseline = $state(null);
+  $effect(() => {
+    const b = baselineRec;
+    baseline = null;
+    if (!b) return;
+    loadDetail(b.key).then(d => { if (baselineRec === b) baseline = {text: d.base64 ? null : d.body, at: b.startedAt}; }).catch(() => {});
+  });
+  const responseBase = $derived(data?.original ?? baseline?.text ?? null);
+  const clock = t => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false});
 
   const headerRows = h => Object.entries(h || {}).sort(([a], [b]) => a.localeCompare(b));
 
@@ -46,7 +72,7 @@
   <div class="hd">
     <div class="t">
       <span class="name">{rec.name}</span>
-      {#if rec.modifiedBy.length}<button class="rtag" title={ruleNames.join(', ')} onclick={() => (tab = 'changes')}>✓ {rec.modifiedBy.length === 1 ? 'rule' : `${rec.modifiedBy.length} rules`}</button>{/if}
+      {#if rec.modifiedBy.length}<button class="rtag" title="Changed by: {ruleNames.join(', ')}" onclick={openRules}><svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{rec.modifiedBy.length}</button>{/if}
       {#if rec.protected}<span class="ptag">Protected · {rec.protected}</span>{/if}
     </div>
     <div class="url mono"><b class="meth-{rec.method}">{rec.method}</b> {rec.url}</div>
@@ -64,7 +90,6 @@
       <button class:on={tab === 'headers'} onclick={() => (tab = 'headers')}>Headers</button>
       <button class:on={tab === 'request'} onclick={() => (tab = 'request')}>Request</button>
       <button class:on={tab === 'response'} onclick={() => (tab = 'response')}>Response</button>
-      <button class:on={tab === 'changes'} onclick={() => (tab = 'changes')}>Changes{#if rec.modifiedBy.length}<span class="cdot"></span>{/if}</button>
     </div>
     <span class="sp"></span>
     <div class="split" class:off={!!rec.protected}>
@@ -90,36 +115,32 @@
       {#if !ready}
         <div class="empty"><p class="dim">Waiting for the response…</p></div>
       {:else}
-        <BodyView text={data.body} base64={data.base64} mime={rec.mime} emptyLabel={rec.error ? 'The request failed, so there is no body.' : 'This response has no body.'} />
+        <div class="stack">
+          {#if responseBase != null && !data.original && baseline}<div class="cmp dim">Highlighted against {clock(baseline.at)} (no rules)</div>{/if}
+          <div class="fill"><BodyView text={data.body} base64={data.base64} mime={rec.mime} original={responseBase} emptyLabel={rec.error ? 'The request failed, so there is no body.' : 'This response has no body.'} /></div>
+        </div>
       {/if}
     {:else if tab === 'request'}
       {@const gql = parseGraphql(data.postData)}
-      {#if gql}
-        <div class="gql">
-          <div class="glabel">Query</div>
-          <div class="gq"><BodyView text={formatGraphql(gql.query)} mime="text/plain" /></div>
-          <div class="glabel">Variables</div>
-          <div class="gv"><BodyView text={JSON.stringify(gql.variables, null, 2)} mime="application/json" emptyLabel="No variables" /></div>
-        </div>
-      {:else}
-        <BodyView text={data.postData} mime="application/json" emptyLabel="This request has no body." />
-      {/if}
-    {:else if tab === 'changes'}
-      {#if !rec.modifiedBy.length}
-        <div class="empty"><p class="dim">{rec.protected ? `Protected (${rec.protected}): rules never change this request.` : 'No rule changed this request.'}</p></div>
-      {:else}
-        <div class="changes">
-          <div class="applied">
-            {#each changedBy as r (r.id)}<button class="rtag big" onclick={() => editRule(r)} title="Edit this rule">✓ {r.name}</button>{/each}
-            {#if changedBy.length < rec.modifiedBy.length}<span class="dim">+ a deleted rule</span>{/if}
+      {@const ogql = parseGraphql(data.originalPostData)}
+      <div class="stack">
+        {#if gql}
+          <div class="gql fill">
+            <div class="glabel">Query</div>
+            <div class="gq"><BodyView text={formatGraphql(gql.query)} original={ogql ? formatGraphql(ogql.query) : null} mime="text/plain" /></div>
+            <div class="glabel">Variables</div>
+            <div class="gv"><BodyView text={JSON.stringify(gql.variables, null, 2)} original={ogql ? JSON.stringify(ogql.variables, null, 2) : null} mime="application/json" emptyLabel="No variables" /></div>
           </div>
-          {#if data.original}
-            <BodyView text={data.body} base64={data.base64} mime={rec.mime} original={data.original} />
-          {:else}
-            <p class="dim nob">The body wasn’t changed; the rule changed status, headers or timing.</p>
-          {/if}
-        </div>
-      {/if}
+        {:else}
+          <div class="fill"><BodyView text={data.postData} original={data.originalPostData ?? null} mime="application/json" emptyLabel="This request has no body." /></div>
+        {/if}
+        {#if data.postData}
+          <details class="raw">
+            <summary>Raw body</summary>
+            <pre class="mono">{data.postData}</pre>
+          </details>
+        {/if}
+      </div>
     {:else}
       <div class="headers scroll">
         <dl class="hgrid">
@@ -159,6 +180,15 @@
   .changes > :global(:last-child) { flex: 1; min-height: 0; }
   .applied { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; flex: none !important; }
   .nob { margin: 0; font-size: 12.5px; }
+  .rtag { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .stack { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .stack > .fill { flex: 1; min-height: 0; display: flex; }
+  .stack > .fill > :global(*) { flex: 1; min-height: 0; }
+  .stack > .gql.fill { flex-direction: column; }
+  .cmp { font-size: 11.5px; flex: none; }
+  .raw { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .raw summary { padding: 6px 10px; font-size: 11.5px; color: var(--mut); cursor: pointer; user-select: none; }
+  .raw pre { margin: 0; padding: 8px 10px; max-height: 180px; overflow: auto; font-size: 11px; white-space: pre-wrap; word-break: break-all; color: var(--mut); border-top: 1px solid var(--line); }
   .gql { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
   .glabel { font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); font-weight: 600; flex: none; }
   .gq { flex: 3 1 0; min-height: 120px; display: flex; }
