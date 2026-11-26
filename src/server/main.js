@@ -195,6 +195,19 @@ ui = await createUiServer({
 
 fs.writeFileSync(INSTANCE, JSON.stringify({pid: process.pid, port: ui.port, token}), {mode: 0o600});
 
+// Chrome restores an app window's last saved size/position, which would
+// override --start-maximized; drop it so ReqMod always opens maximized.
+function forgetWindowPlacement(profileDir) {
+    const file = path.join(profileDir, 'Default', 'Preferences');
+    try {
+        const prefs = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (prefs.browser?.app_window_placement) {
+            delete prefs.browser.app_window_placement;
+            fs.writeFileSync(file, JSON.stringify(prefs));
+        }
+    } catch { /* first run or unreadable: nothing to forget */ }
+}
+
 async function focusWindow() {
     if (!uiWindow) return;
     try {
@@ -227,6 +240,7 @@ process.on('SIGTERM', shutdown);
 if (process.env.REQMOD_NO_WINDOW) {
     console.log(`ReqMod UI: ${ui.url}`);
 } else {
+    forgetWindowPlacement(UI_PROFILE);
     const chrome = await launchChrome({profileDir: UI_PROFILE, args: [`--app=${ui.url}`, '--start-maximized', '--class=reqmod']});
     const cdp = await Cdp.connect(chrome.wsUrl);
     uiWindow = {chrome, cdp};
