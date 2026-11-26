@@ -28,10 +28,10 @@ async function saveCurrentPage() {
     editUrl({name, url});
 }
 
-function urlItems(open) {
+function urlItems(open, heading) {
     const urls = st.settings.urls;
     return [
-        {heading: 'Open with'},
+        {heading},
         ...(urls.length ? urls.map(u => ({
             label: u.name, sub: u.url.replace(/^https?:\/\//, '').replace(/\/$/, ''),
             run: () => open(u.url),
@@ -46,11 +46,11 @@ function urlItems(open) {
     ];
 }
 
-export const launchMenuItems = () => urlItems(url => quiet('launch', {url}));
+export const launchMenuItems = () => urlItems(url => quiet('launch', {url}), 'Open Chrome with');
 
 export function statusMenuItems(onReset) {
     return [
-        ...urlItems(url => quiet('newTab', {url})),
+        ...urlItems(url => quiet('newTab', {url}), 'Open in a new tab'),
         {sep: true},
         {label: 'Open logs', hint: 'proxy · Chrome · Cloudflare', run: () => quiet('openLogs')},
         {label: 'Close Chrome', hint: 'rules are kept', run: () => quiet('closeChrome')},
