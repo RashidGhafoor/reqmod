@@ -380,11 +380,9 @@
           <div class="row"><input class="input mono w" inputmode="numeric" bind:value={status} aria-label="Status code" />
             {#each [200, 404, 500, 503] as c}<button class="btn sm" class:primary={Number(status) === c} onclick={() => (status = c)}>{c}</button>{/each}</div>
         {:else if k === 'resHeaders'}
-          <div class="pad"><HeaderRows bind:rows={resSet} />
-            <input class="input mono" placeholder="Remove headers, e.g. cache-control, etag" bind:value={resRemove} /></div>
+          <div class="pad"><HeaderRows bind:rows={resSet} /></div>
         {:else if k === 'reqHeaders'}
-          <div class="pad"><HeaderRows bind:rows={reqSet} />
-            <input class="input mono" placeholder="Remove headers, e.g. cookie" bind:value={reqRemove} /></div>
+          <div class="pad"><HeaderRows bind:rows={reqSet} /></div>
         {:else if k === 'reqBody' && reqMode !== 'gql'}
           <div class="cm" bind:this={reqHost}></div>
         {:else if k === 'reqBody'}
