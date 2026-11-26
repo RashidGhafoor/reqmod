@@ -1,6 +1,6 @@
 <script>
   // Rule editor side panel: WHEN <conditions> THEN <change cards>.
-  import {onDestroy, onMount, untrack} from 'svelte';
+  import {onDestroy, onMount, untrack, tick} from 'svelte';
   import {st, toast} from '../lib/store.svelte.js';
   import {call} from '../lib/api.js';
   import {run} from '../lib/actions.js';
@@ -272,6 +272,11 @@
     try {
       await call('saveRule', {rule: r});
       st.editor = null;
+      // On the Rules page keep the rule open (re-mounted as a saved rule)
+      if (st.page === 'rules') {
+        await tick();
+        st.editor = {rule: r, isNew: false, source: src, focus: null};
+      }
       toast(ed.isNew ? 'Rule saved. Reload the page to see it.' : 'Rule updated.', 'ok', null, 4000);
     } catch (e) {
       toast(e.message, 'error');
