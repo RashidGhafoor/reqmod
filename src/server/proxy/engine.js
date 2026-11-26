@@ -557,7 +557,11 @@ function isBrowserInternal(headerList, secure) {
     // No Sec-Fetch headers: Chrome only omits them for plain-HTTP sites, and page
     // requests there still carry a Referer; Chrome's own downloads have neither.
     if (!site) return secure || !hasHeader(headerList, 'referer');
-    return site === 'none' && mode !== 'navigate';
+    if (site !== 'none') return false;
+    // a real navigation targets a document or frame; Chrome's own downloads
+    // (e.g. optimization-guide models) are 'navigate' with destination 'empty'
+    const dest = (headerOf(headerList, 'sec-fetch-dest') || '').toLowerCase();
+    return !(mode === 'navigate' && ['document', 'iframe', 'frame', 'embed', 'object'].includes(dest));
 }
 
 function isProbablyText(buf) {

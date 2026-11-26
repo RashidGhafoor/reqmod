@@ -261,6 +261,7 @@ test('Chrome\'s own background requests (no Sec-Fetch headers) are proxied but n
         await viaProxy(`https://localhost:${httpsPort}/page?bg2`, {headers: {'sec-fetch-site': 'none', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'empty'}});
         await viaProxy(`https://localhost:${httpsPort}/page?fromPage`, {headers: {'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty'}});
         await viaProxy(`http://127.0.0.1:${httpPort}/page?bgHttp`);
+        await viaProxy(`https://localhost:${httpsPort}/page?bgDownload`, {headers: {'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'empty'}});
         await viaProxy(`http://127.0.0.1:${httpPort}/page?httpSite`, {headers: {referer: `http://127.0.0.1:${httpPort}/`}});
         await viaProxy(`https://localhost:${httpsPort}/page?typed`, {headers: {'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document'}});
         await settle();
@@ -268,6 +269,7 @@ test('Chrome\'s own background requests (no Sec-Fetch headers) are proxied but n
         assert.ok(!urls.some(u => u.endsWith('?bg') || u.endsWith('?bg2')), 'background requests hidden');
         assert.ok(urls.some(u => u.endsWith('?typed')), 'a page you navigate to is listed');
         assert.ok(!urls.some(u => u.endsWith('?bgHttp')), 'plain-HTTP background download hidden');
+        assert.ok(!urls.some(u => u.endsWith('?bgDownload')), 'Chrome model download (navigate + empty) hidden');
         assert.ok(urls.some(u => u.endsWith('?httpSite')), 'plain-HTTP page request listed');
         assert.ok(urls.some(u => u.endsWith('?fromPage')), 'page request listed');
     } finally {

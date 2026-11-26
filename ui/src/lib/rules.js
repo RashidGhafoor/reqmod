@@ -1,5 +1,6 @@
 // Rule helpers shared by the editor, strip and manager.
 import {diff} from '$shared/jsonpatch.js';
+import {matches} from '$shared/match.js';
 import {matchFromRequest, newId, describe} from '$shared/presets.js';
 
 export {matchFromRequest, newId, describe};
@@ -40,7 +41,7 @@ export function changeSummary(rule) {
     return out.length ? out : ['No changes yet'];
 }
 
-export const REQUEST_TYPES = [['page', 'Page'], ['api', 'API'], ['script', 'Script'], ['style', 'Style'], ['media', 'Media'], ['other', 'Other']];
+export const REQUEST_TYPES = [['page', 'Page'], ['api', 'API'], ['asset', 'Asset']];
 const TYPE_LABEL = Object.fromEntries(REQUEST_TYPES);
 
 export function matchSummary(rule) {
@@ -57,3 +58,14 @@ export function matchSummary(rule) {
 }
 
 export const emptyRule = rule => changeSummary(rule)[0] === 'No changes yet';
+
+// Does a rule match a request already in the list? Used for the editor's live
+// "matches N requests" preview. The list holds summaries (no request bodies),
+// so GraphQL operations are compared by name and body conditions are ignored.
+const DEST_OF_KIND = {doc: 'document', api: 'empty', graphql: 'empty'};
+export function previewMatch(rule, rec) {
+    const {graphqlOperation, bodyContains, ...rest} = rule.match || {};
+    void bodyContains;
+    if (graphqlOperation && !(rec.kind === 'graphql' && rec.name.replace(/ \+\d+$/, '') === graphqlOperation)) return false;
+    return matches({...rule, match: rest}, {method: rec.method, url: rec.url, dest: DEST_OF_KIND[rec.kind] || 'script'});
+}
