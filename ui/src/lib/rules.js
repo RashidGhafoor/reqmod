@@ -37,6 +37,8 @@ export function changeSummary(rule) {
     if (a.response?.setHeaders || a.response?.removeHeaders) out.push('Response headers');
     if (a.request?.setHeaders || a.request?.removeHeaders) out.push('Request headers');
     if (typeof a.request?.body === 'string') out.push('Request body');
+    if (a.request?.graphql?.query) out.push('GraphQL query');
+    if (a.request?.graphql?.variablesPatch?.length) out.push('GraphQL variables');
     if (a.delayMs) out.push(`Delay ${a.delayMs / 1000} s`);
     return out.length ? out : ['No changes yet'];
 }
@@ -82,4 +84,49 @@ export function timeAgo(t) {
     if (s < 3600) return `${Math.round(s / 60)} min ago`;
     if (s < 86400) return `${Math.round(s / 3600)} h ago`;
     return `${Math.round(s / 86400)} d ago`;
+}
+
+// A single GraphQL request body → {query, variables, operationName}; null otherwise
+export function parseGraphql(postData) {
+    if (!postData) return null;
+    let doc;
+    try { doc = JSON.parse(postData); } catch { return null; }
+    if (!doc || Array.isArray(doc) || typeof doc !== 'object' || typeof doc.query !== 'string') return null;
+    return {query: doc.query.replace(/^\s*\n/, ''), variables: doc.variables ?? {}, operationName: doc.operationName ?? null};
+}
+
+// Re-indent a GraphQL document so nesting reads clearly
+export function formatGraphql(q) {
+    if (!q.includes('\n')) q = breakLines(q);
+    const lines = q.split('\n').map(l => l.trim()).filter(Boolean);
+    let depth = 0;
+    return lines.map(l => {
+        if (/^[})]/.test(l)) depth = Math.max(0, depth - 1);
+        const out = '  '.repeat(depth) + l;
+        depth += (l.match(/[{(]/g) || []).length - (l.match(/[})]/g) || []).length + (/^[})]/.test(l) ? 1 : 0);
+        depth = Math.max(0, depth);
+        return out;
+    }).join('\n');
+}
+
+// Put each field of a one-line query on its own line (strings and arguments untouched)
+function breakLines(q) {
+    let out = '', paren = 0, brace = 0, inStr = false;
+    for (let i = 0; i < q.length; i++) {
+        const c = q[i];
+        if (inStr) { out += c; if (c === '"' && q[i - 1] !== '\\') inStr = false; continue; }
+        if (c === '"') { inStr = true; out += c; continue; }
+        if (c === '(') paren++;
+        if (c === ')') paren--;
+        if (paren === 0 && c === '{') { brace++; out = out.trimEnd() + ' {\n'; continue; }
+        if (paren === 0 && c === '}') { brace--; out = out.trimEnd() + '\n}\n'; continue; }
+        if (paren === 0 && /[\s,]/.test(c)) {
+            const prev = out.trimEnd().slice(-1), next = q.slice(i + 1).trimStart()[0];
+            if (brace > 0 && /[\w)\]!]/.test(prev) && next && /[\w.@]/.test(next) && !out.endsWith('\n')) { out = out.trimEnd() + '\n'; continue; }
+            if (!out.endsWith('\n') && !out.endsWith(' ')) out += ' ';
+            continue;
+        }
+        out += c;
+    }
+    return out;
 }

@@ -292,7 +292,7 @@ export class ProxyEngine extends EventEmitter {
         const reqRules = rules.filter(needsRequestStage);
         let body = reqBody;
         if (reqRules.length) {
-            const a = applyRequest(reqRules, {headers: toObj(headerList)});
+            const a = applyRequest(reqRules, {headers: toObj(headerList), postData: postText});
             if (a.delayMs) await sleep(a.delayMs);
             this._applied(rec, a.applied);
             if (a.block) {

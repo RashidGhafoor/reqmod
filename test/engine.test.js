@@ -330,3 +330,13 @@ test('headers changed by rules are marked in the details (added / changed / remo
     assert.equal(d.removedHeaders.res['content-type'], 'application/json');
     store.remove('hm');
 });
+
+test('GraphQL query edit reaches the server with live variables intact', async () => {
+    rule('gq', {pathContains: '/echo-body'}, {request: {graphql: {query: 'query Q($a: Int) { x { placeholder } }'}}});
+    const sent = JSON.stringify({operationName: 'Q', query: 'query Q($a: Int) { x }', variables: {a: 5}});
+    const r = await viaProxy(`https://localhost:${httpsPort}/echo-body`, {method: 'POST', headers: {'content-type': 'application/json'}, body: sent});
+    const got = JSON.parse(r.body.toString());
+    assert.match(got.query, /placeholder/);
+    assert.deepEqual(got.variables, {a: 5});
+    store.remove('gq');
+});

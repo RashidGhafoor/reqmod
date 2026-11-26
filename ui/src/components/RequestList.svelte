@@ -188,7 +188,7 @@
 </div>
 
 <div class="status">
-  <span>{total.n} request{total.n === 1 ? "" : "s"}{#if total.n !== R.list.length}<span class="dim"> of {R.list.length}</span>{/if}</span>
+  <span>{total.n} request{total.n === 1 ? "" : "s"}{#if total.n !== R.list.length}<span class="dim">{` of ${R.list.length}`}</span>{/if}</span>
 </div>
 
 <style>

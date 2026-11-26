@@ -7,7 +7,8 @@
   import {openMenu} from '../lib/menus.js';
   import {editor as makeEditor} from '../lib/cm.js';
   import {pretty} from '../lib/fmt.js';
-  import {bodyAction, REQUEST_TYPES, previewMatch} from '../lib/rules.js';
+  import {bodyAction, REQUEST_TYPES, previewMatch, parseGraphql, formatGraphql} from '../lib/rules.js';
+  import {diff} from '$shared/jsonpatch.js';
   import {applyPatch} from '$shared/jsonpatch.js';
   import HeaderRows from './HeaderRows.svelte';
 
@@ -90,9 +91,18 @@
   let reqRemove = $state((A.request?.removeHeaders ?? []).join(', '));
   let reqBody = $state(typeof A.request?.body === 'string' ? A.request.body : pretty(src?.postData ?? '').text);
   let delay = $state(A.delayMs || 3000);
+  // GraphQL request: edit the query and variables separately; only edits are applied
+  const srcGql = parseGraphql(src?.postData);
+  const savedGql = A.request?.graphql;
+  const gqlAvailable = !!(srcGql || savedGql);
+  const origQuery = srcGql ? formatGraphql(srcGql.query) : '';
+  let gqlQuery = $state(savedGql?.query ? formatGraphql(savedGql.query) : origQuery);
+  const gqlVarsRaw = !srcGql && savedGql?.variablesPatch;   // no live request: edit the changes as JSON Patch
+  let gqlVars = $state(gqlVarsRaw ? JSON.stringify(savedGql.variablesPatch, null, 2)
+    : JSON.stringify(srcGql ? applyPatch(structuredClone(srcGql.variables), savedGql?.variablesPatch || []) : {}, null, 2));
   const CARD_DEFS = [
     ['body', 'Response body'], ['status', 'Status code'], ['resHeaders', 'Response headers'],
-    ['reqHeaders', 'Request headers'], ['reqBody', 'Request body'], ['delay', 'Delay'], ['block', 'Block'],
+    ['reqHeaders', 'Request headers'], ['gql', 'GraphQL request'], ['reqBody', 'Request body'], ['delay', 'Delay'], ['block', 'Block'],
   ];
   const CARD_LABEL = Object.fromEntries(CARD_DEFS);
 
@@ -104,17 +114,18 @@
     if (A.response?.setHeaders || A.response?.removeHeaders) c.push('resHeaders');
     if (A.request?.setHeaders || A.request?.removeHeaders) c.push('reqHeaders');
     if (typeof A.request?.body === 'string') c.push('reqBody');
+    if (savedGql) c.push('gql');
     if (A.delayMs) c.push('delay');
     if (A.block) c.push('block');
     const f = ed.focus;
-    const want = f === 'body' ? 'body' : f === 'status' ? 'status' : f === 'header' ? 'reqHeaders' : null;
+    const want = f === 'body' ? 'body' : f === 'status' ? 'status' : f === 'header' ? 'reqHeaders' : f === 'gql' ? 'gql' : null;
     if (want && !c.includes(want)) c.unshift(want);
     if (want === 'status' && status === '') status = src?.detail?.status ?? 200;
     if (want === 'reqHeaders' && !reqSet.length) reqSet = [{name: '', value: ''}];
     if (!c.length && src) c.push('body');
     return c;
   })());
-  const addable = $derived(CARD_DEFS.filter(([k]) => !cards.includes(k)));
+  const addable = $derived(CARD_DEFS.filter(([k]) => !cards.includes(k) && (k !== 'gql' || gqlAvailable)));
   function addCard(k) {
     cards = [...cards, k];
     if (k === 'status' && status === '') status = src?.detail?.status ?? 200;
@@ -126,7 +137,19 @@
   // ---- CodeMirror ---------------------------------------------------------
   let bodyHost = $state();
   let reqHost = $state();
-  let bodyView, reqView;
+  let gqHost = $state();
+  let gvHost = $state();
+  let bodyView, reqView, gqView, gvView;
+  $effect(() => {
+    gqView?.destroy(); gqView = null;
+    if (!gqHost) return;
+    gqView = makeEditor(gqHost, untrack(() => gqlQuery), {isJson: false, onChange: v => { gqlQuery = v; }});
+  });
+  $effect(() => {
+    gvView?.destroy(); gvView = null;
+    if (!gvHost) return;
+    gvView = makeEditor(gvHost, untrack(() => gqlVars), {isJson: true, onChange: v => { gqlVars = v; }});
+  });
   $effect(() => {
     const ex = exact;
     bodyView?.destroy(); bodyView = null;
@@ -144,7 +167,7 @@
     const doc = untrack(() => reqBody);
     reqView = makeEditor(reqHost, doc, {isJson: pretty(doc).json, onChange: v => { reqBody = v; }});
   });
-  onDestroy(() => { bodyView?.destroy(); reqView?.destroy(); });
+  onDestroy(() => { bodyView?.destroy(); reqView?.destroy(); gqView?.destroy(); gvView?.destroy(); });
 
   function resetBody() {
     bodyText = real?.text ?? '';
@@ -181,6 +204,20 @@
     if (cards.includes('resHeaders')) { response.setHeaders = toObj(resSet); response.removeHeaders = toList(resRemove); }
     if (cards.includes('reqHeaders')) { request.setHeaders = toObj(reqSet); request.removeHeaders = toList(reqRemove); }
     if (cards.includes('reqBody')) request.body = reqBody;
+    if (cards.includes('gql')) {
+      const g = {};
+      if (gqlQuery.trim() && gqlQuery.trim() !== origQuery.trim()) g.query = gqlQuery;
+      let vars;
+      try { vars = JSON.parse(gqlVars || (gqlVarsRaw ? '[]' : '{}')); } catch { throw new Error('GraphQL variables must be valid JSON'); }
+      if (gqlVarsRaw) {
+        if (!Array.isArray(vars)) throw new Error('Variable changes must be a JSON list');
+        if (vars.length) g.variablesPatch = vars;
+      } else {
+        const ops = diff(srcGql?.variables ?? {}, vars);
+        if (ops.length) g.variablesPatch = ops;
+      }
+      if (Object.keys(g).length) request.graphql = g;
+    }
     if (cards.includes('delay')) {
       delayMs = Number(delay) || 0;
       if (delayMs <= 0 || delayMs > 120000) throw new Error('Delay must be between 1 and 120000 ms');
@@ -275,13 +312,13 @@
     </section>
 
     {#each cards as k (k)}
-      <section class="card" class:grow={k === 'body' || k === 'reqBody'}>
+      <section class="card" class:grow={k === 'body' || k === 'reqBody' || k === 'gql'}>
         <div class="ch">
           <b>{CARD_LABEL[k]}</b>
           {#if k === 'body'}
             <span class="sm">
               {#if patchOnly && !exact}field changes (JSON Patch) · open from a matching request to edit visually
-              {:else if exact}this exact body is returned every time
+              {:else if exact}your text replaces the whole response
               {:else if changedFields === -1}<span class="bad">not valid JSON yet</span>
               {:else if changedFields != null}{changedFields} field{changedFields === 1 ? '' : 's'} changed · everything else stays live
               {:else if !real}no captured response to compare with{/if}
@@ -289,7 +326,7 @@
             <span class="sp"></span>
             {#if real && !exact}<button class="link" onclick={resetBody}>Reset</button>{/if}
             {#if real?.json || patchOnly}
-              <span class="tg" title="Return exactly this body instead of only overriding the fields you changed">Always return exactly this <button class="switch" class:on={exact} onclick={() => (exact = !exact)} aria-label="Always return exactly this"></button></span>
+              <span class="tg" title="Off: only the fields you edit are overridden; everything else stays live from the server. On: your text is sent as the entire response every time.">Replace whole response <button class="switch" class:on={exact} onclick={() => (exact = !exact)} aria-label="Replace whole response"></button></span>
             {/if}
           {:else}
             <span class="sp"></span>
@@ -310,6 +347,11 @@
             <input class="input mono" placeholder="Remove headers, e.g. cookie" bind:value={reqRemove} /></div>
         {:else if k === 'reqBody'}
           <div class="cm" bind:this={reqHost}></div>
+        {:else if k === 'gql'}
+          <div class="glabel">Query</div>
+          <div class="cm gq" bind:this={gqHost}></div>
+          <div class="glabel">{gqlVarsRaw ? 'Variable changes (JSON Patch)' : 'Variables'}</div>
+          <div class="cm gv" bind:this={gvHost}></div>
         {:else if k === 'delay'}
           <div class="row"><input class="input mono w" type="number" min="1" max="120000" step="250" bind:value={delay} aria-label="Delay in ms" /> <span class="mut">ms before responding</span>
             {#each [1000, 3000, 10000] as v}<button class="btn sm" class:primary={Number(delay) === v} onclick={() => (delay = v)}>{v / 1000} s</button>{/each}</div>
@@ -372,6 +414,9 @@
   .row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; flex-wrap: wrap; }
   .pad { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; margin: 0; }
   .w { width: 120px; }
+  .glabel { padding: 8px 12px 0; font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+  .cm.gq { flex: 3 1 0; min-height: 160px; }
+  .cm.gv { flex: 1 1 0; min-height: 90px; }
   .mut { color: var(--mut); }
   .bad, .err { color: var(--bad); }
   .err { margin: 0 12px 8px; font-size: 12px; }

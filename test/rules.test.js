@@ -208,3 +208,26 @@ test('request types are page / api / asset; old types migrate to asset', async (
     assert.equal(requestType({}), 'asset', 'unknown requests count as assets');
     assert.deepEqual(normalizeRule({match: {types: ['script', 'media', 'api', 'other']}}).match.types, ['api', 'asset']);
 });
+
+test('GraphQL request edits: new query, variable changes, live values kept, persisted-query hash dropped', () => {
+    const live = {operationName: 'GetPage', query: 'query GetPage($id: ID!) { page(id: $id) { title } }',
+        variables: {id: '42', currency: 'PKR'}, extensions: {persistedQuery: {version: 1, sha256Hash: 'abc'}, other: 1}};
+    const r1 = rule({id: 'q', actions: {request: {graphql: {query: 'query GetPage($id: ID!) { page(id: $id) { title placeholder } }'}}}});
+    const out1 = applyRequest([r1], req({postData: JSON.stringify(live)}));
+    const b1 = JSON.parse(out1.postData);
+    assert.match(b1.query, /placeholder/);
+    assert.deepEqual(b1.variables, {id: '42', currency: 'PKR'}, 'live variables kept');
+    assert.equal(b1.extensions.persistedQuery, undefined, 'stale persisted-query hash removed');
+    assert.equal(b1.extensions.other, 1);
+    assert.deepEqual(out1.applied, ['q']);
+
+    const r2 = rule({id: 'v', actions: {request: {graphql: {variablesPatch: [{op: 'replace', path: '/currency', value: 'USD'}]}}}});
+    const b2 = JSON.parse(applyRequest([r2], req({postData: JSON.stringify({...live, variables: {id: '7', currency: 'PKR'}})})).postData);
+    assert.deepEqual(b2.variables, {id: '7', currency: 'USD'}, 'only the edited variable changes');
+    assert.equal(b2.query, live.query);
+    assert.deepEqual(b2.extensions.persistedQuery, {version: 1, sha256Hash: 'abc'}, 'hash kept when query untouched');
+
+    const notJson = applyRequest([r1], req({postData: 'a=1'}));
+    assert.equal(notJson.postData, undefined, 'non-GraphQL body untouched');
+    assert.deepEqual(notJson.applied, []);
+});

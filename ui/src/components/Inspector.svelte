@@ -4,6 +4,7 @@
   import {openMenu} from '../lib/menus.js';
   import {statusClass, statusText, ms, bytes, KIND_LABEL} from '../lib/fmt.js';
   import BodyView from './BodyView.svelte';
+  import {parseGraphql, formatGraphql} from '../lib/rules.js';
 
   let tab = $state('response');
   let data = $state(null);
@@ -92,7 +93,17 @@
         <BodyView text={data.body} base64={data.base64} mime={rec.mime} emptyLabel={rec.error ? 'The request failed, so there is no body.' : 'This response has no body.'} />
       {/if}
     {:else if tab === 'request'}
-      <BodyView text={data.postData} mime="application/json" emptyLabel="This request has no body." />
+      {@const gql = parseGraphql(data.postData)}
+      {#if gql}
+        <div class="gql">
+          <div class="glabel">Query</div>
+          <div class="gq"><BodyView text={formatGraphql(gql.query)} mime="text/plain" /></div>
+          <div class="glabel">Variables</div>
+          <div class="gv"><BodyView text={JSON.stringify(gql.variables, null, 2)} mime="application/json" emptyLabel="No variables" /></div>
+        </div>
+      {:else}
+        <BodyView text={data.postData} mime="application/json" emptyLabel="This request has no body." />
+      {/if}
     {:else if tab === 'changes'}
       {#if !rec.modifiedBy.length}
         <div class="empty"><p class="dim">{rec.protected ? `Protected (${rec.protected}): rules never change this request.` : 'No rule changed this request.'}</p></div>
@@ -148,6 +159,11 @@
   .changes > :global(:last-child) { flex: 1; min-height: 0; }
   .applied { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; flex: none !important; }
   .nob { margin: 0; font-size: 12.5px; }
+  .gql { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .glabel { font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); font-weight: 600; flex: none; }
+  .gq { flex: 3 1 0; min-height: 120px; display: flex; }
+  .gv { flex: 1 1 0; min-height: 90px; display: flex; }
+  .gq > :global(*), .gv > :global(*) { flex: 1; min-height: 0; }
   .url { margin-top: 4px; font-size: 11.5px; color: var(--mut); word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 9px; font-size: 12px; color: var(--mut); }
   .facts b { font-weight: 550; color: var(--txt); }

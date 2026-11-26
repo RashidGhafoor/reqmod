@@ -20,14 +20,42 @@ export function applyRequest(rules, req) {
                 for (const k of Object.keys(headers)) if (drop.has(lc(k))) delete headers[k];
                 Object.assign(headers, rq.setHeaders || {});
             }
-            if (typeof rq.body === 'string') postData = rq.body;
-            used = true;
+            if (rq.setHeaders || rq.removeHeaders) used = true;
+            if (typeof rq.body === 'string') { postData = rq.body; used = true; }
+            if (rq.graphql) {
+                const edited = editGraphql(postData ?? req.postData, rq.graphql);
+                if (edited !== null) { postData = edited; used = true; }
+            }
         }
         if (a.delayMs > 0) { delayMs += a.delayMs; used = true; }
         if (a.block) { block = true; used = true; }
         if (used) applied.push(r.id);
     }
     return {headers: headers ?? undefined, postData, delayMs, block, applied};
+}
+
+// GraphQL request edit: {query?: string, variablesPatch?: JsonPatch[]}.
+// Only what was edited changes; the live variables and other fields are kept.
+// Returns the new body, or null if the body isn't a GraphQL JSON request.
+export function editGraphql(body, edit) {
+    let doc;
+    try { doc = JSON.parse(body ?? ''); } catch { return null; }
+    const items = Array.isArray(doc) ? doc : [doc];
+    if (!items.length || !items.every(i => i && typeof i === 'object' && ('query' in i || 'operationName' in i || i.extensions?.persistedQuery))) return null;
+    for (const item of items) {
+        if (typeof edit.query === 'string') {
+            item.query = edit.query;
+            // a saved hash of the old query would make the server reject the new one
+            if (item.extensions?.persistedQuery) {
+                delete item.extensions.persistedQuery;
+                if (!Object.keys(item.extensions).length) delete item.extensions;
+            }
+        }
+        if (Array.isArray(edit.variablesPatch) && edit.variablesPatch.length) {
+            item.variables = applyPatch(structuredClone(item.variables ?? {}), edit.variablesPatch);
+        }
+    }
+    return JSON.stringify(doc);
 }
 
 // res: {status, headers: [{name, value}], body: string (utf-8 text)}

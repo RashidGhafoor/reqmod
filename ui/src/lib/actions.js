@@ -78,6 +78,7 @@ export function requestMenuItems(rec, {withCopy = true} = {}) {
         {label: 'Change response…', hint: 'E', disabled: locked, run: ed('body')},
         {label: 'Change status code…', disabled: locked, run: ed('status')},
         {label: 'Add / remove header…', disabled: locked, run: ed('header')},
+        ...(rec.kind === 'graphql' ? [{label: 'Edit GraphQL query…', disabled: locked, run: ed('gql')}] : []),
         {sep: true},
         {label: 'Make it fail (500)', disabled: locked, run: ed('fail')},
         {label: 'Slow it down (3 s)', disabled: locked, run: ed('delay')},
