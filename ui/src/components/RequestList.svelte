@@ -4,6 +4,7 @@
   import {statusClass, statusText, ms, bytes, clock, hostPath} from '../lib/fmt.js';
   import {editResponse, requestMenuItems} from '../lib/actions.js';
   import {openMenu} from '../lib/menus.js';
+  import FilterBox from './FilterBox.svelte';
   import {call} from '../lib/api.js';
   import {toast} from '../lib/store.svelte.js';
 
@@ -108,6 +109,7 @@
   const ruleName = id => st.rules.find(x => x.id === id)?.name ?? 'deleted rule';
 </script>
 
+<div class="fbox"><FilterBox /></div>
 <div class="bar">
   <div class="chips">
     {#each FILTERS as [k, label]}
@@ -190,7 +192,8 @@
 </div>
 
 <style>
-  .bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); flex: none; }
+  .fbox { display: flex; padding: 9px 10px 0; flex: none; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 7px 10px 8px; border-bottom: 1px solid var(--line); flex: none; }
   .sp { flex: 1; }
   .clear { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 6px; border: 0; background: none; color: var(--mut); font-size: 11.5px; flex: none; white-space: nowrap; }
   .clear:hover:not(:disabled) { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }

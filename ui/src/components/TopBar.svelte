@@ -2,7 +2,6 @@
   import {st} from '../lib/store.svelte.js';
   import {openMenu, launchMenuItems, run} from '../lib/menus.js';
   import SessionPill from './SessionPill.svelte';
-  import FilterBox from './FilterBox.svelte';
   let {onReset} = $props();
 
   const running = $derived(st.chrome.state === 'running');
@@ -12,7 +11,6 @@
 
 <header>
   <div class="left">
-    <div class="brand"><img src="/icon.svg" alt="" width="20" height="20" />ReqMod</div>
     {#if running}
       <SessionPill {onReset} />
     {:else}
@@ -27,7 +25,7 @@
     {/if}
   </div>
 
-  <FilterBox />
+  <div class="brand" aria-label="ReqMod"><img src="/icon.svg" alt="" width="22" height="22" /><span>ReqMod</span></div>
 
   <div class="right">
     <button class="rules" class:paused onclick={() => run('setRulesPaused', {paused: !paused}).catch(() => {})}
@@ -42,13 +40,13 @@
 
 <style>
   header {
-    display: grid; grid-template-columns: 1fr minmax(240px, 460px) 1fr; align-items: center; gap: 16px;
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;
     height: 52px; padding: 0 12px 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none;
   }
   .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .brand { margin-right: 4px; }
   .right { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
-  .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
+  .brand { justify-self: center; display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; user-select: none; }
+  .brand span { background: linear-gradient(90deg, var(--txt), color-mix(in srgb, var(--acc) 70%, var(--txt))); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); flex: none; }
   .dot.busy { background: var(--acc-ink); box-shadow: none; animation: blink 1s infinite; }
   @keyframes blink { 50% { opacity: 0.3; } }
