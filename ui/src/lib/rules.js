@@ -132,39 +132,29 @@ function breakLines(q) {
     return out;
 }
 
-// Short "what this rule does", e.g. "Add placeholder to query + Return 500"
-const lastKey = path => decodeURIComponent(String(path).split('/').filter(Boolean).pop() || '').replace(/~1/g, '/').replace(/~0/g, '~');
-const one = (n, s, p = `${s}s`) => (n === 1 ? s : p);
-export function describeRule(rule) {
-    const a = rule.actions || {};
-    const out = [];
-    const g = a.request?.graphql;
-    if (g?.query) {
-        if (g.addedFields?.length) out.push(`Add ${g.addedFields.join(', ')} to query`);
-        else if (g.removedFields?.length) out.push(`Remove ${g.removedFields.join(', ')} from query`);
-        else out.push('Change GraphQL query');
-    }
-    if (g?.variablesPatch?.length) out.push(g.variablesPatch.length === 1 ? `Set ${lastKey(g.variablesPatch[0].path)} variable` : `Change ${g.variablesPatch.length} variables`);
-    const rh = a.request?.setHeaders ? Object.keys(a.request.setHeaders) : [];
-    if (rh.length) out.push(rh.length === 1 ? `Add header ${rh[0]}` : `Add ${rh.length} headers`);
-    if (a.request?.removeHeaders?.length) out.push(`Remove ${one(a.request.removeHeaders.length, 'header')} ${a.request.removeHeaders.length === 1 ? a.request.removeHeaders[0] : ''}`.trim());
-    if (a.request?.bodyPatch?.length) out.push(a.request.bodyPatch.length === 1 ? `Set ${lastKey(a.request.bodyPatch[0].path)} in request body` : `Change ${a.request.bodyPatch.length} request fields`);
-    if (typeof a.request?.body === 'string') out.push('Replace request body');
-    if (a.response?.status) out.push(`Return ${a.response.status}`);
-    const b = a.response?.body;
-    if (b?.mode === 'patch') out.push(b.patch.length === 1 ? `Set ${lastKey(b.patch[0].path)} in response` : `Change ${b.patch.length} response fields`);
-    if (b?.mode === 'replace') out.push('Replace response body');
-    const sh = a.response?.setHeaders ? Object.keys(a.response.setHeaders) : [];
-    if (sh.length) out.push(sh.length === 1 ? `Add response header ${sh[0]}` : `Add ${sh.length} response headers`);
-    if (a.delayMs) out.push(`Delay ${a.delayMs / 1000} s`);
-    if (a.block) out.push('Block request');
-    if (!out.length) return 'No changes yet';
-    return out.length > 2 ? `${out.slice(0, 2).join(' + ')} +${out.length - 2}` : out.join(' + ');
+// Default rule name: the request it targets (GraphQL operation, else last path part)
+export function defaultName(rule) {
+    const m = rule.match || {};
+    if (m.graphqlOperation) return m.graphqlOperation;
+    const part = (m.pathContains || '').split('/').filter(Boolean).pop();
+    return part || m.host || 'All requests';
+}
+
+// Short type labels, like other tools' rule types: what part of the traffic it changes
+export function ruleTypes(rule) {
+    const a = rule.actions || {}, out = [];
+    if (typeof a.request?.body === 'string' || a.request?.bodyPatch?.length || a.request?.graphql) out.push('Request body');
+    if (a.request?.setHeaders || a.request?.removeHeaders || a.response?.setHeaders || a.response?.removeHeaders) out.push('Headers');
+    if (a.response?.body) out.push('Response');
+    if (a.response?.status) out.push('Status');
+    if (a.delayMs) out.push('Delay');
+    if (a.block) out.push('Block');
+    return out;
 }
 
 // Rules whose names were generated ("… · edited") are shown by what they do
 export const isAutoName = name => / · edited$/.test(name || '') || !name || name === 'New rule' || name === 'Untitled rule';
-export const displayName = rule => (isAutoName(rule.name) ? describeRule(rule) : rule.name);
+export const displayName = rule => (isAutoName(rule.name) ? defaultName(rule) : rule.name);
 
 // What a rule changes, as comparable keys: two rules only conflict when they
 // touch the same thing (same header, both the status, both the query, …).

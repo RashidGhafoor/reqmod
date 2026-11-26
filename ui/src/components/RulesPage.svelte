@@ -3,10 +3,10 @@
   import {call} from '../lib/api.js';
   import {run, toggleRule, editRule} from '../lib/actions.js';
   import {openMenu} from '../lib/menus.js';
-  import {ruleSentence, newId, blankRule, displayName, overlaps} from '../lib/rules.js';
+  import {ruleSentence, newId, blankRule, displayName, overlaps, ruleTypes} from '../lib/rules.js';
   import {R} from '../lib/store.svelte.js';
   // What the rule targets: GraphQL operation, else path, else URL pattern
-  const target = r => r.match?.graphqlOperation || r.match?.pathContains || (r.match?.urlRegex ? `/${r.match.urlRegex}/` : '') || r.match?.host || 'any URL';
+  const where = r => r.match?.pathContains || (r.match?.urlRegex ? `/${r.match.urlRegex}/` : '') || 'any path';
   import {isCatchAll} from '$shared/match.js';
 
   let q = $state('');
@@ -97,13 +97,17 @@
               <span class="tg warn">Every request</span>
             {:else}
               <span class="mp meth-{(r.match?.method || '').toUpperCase()}">{(r.match?.method || 'ANY').toUpperCase()}</span>
-              <span class="tg mono">{target(r)}</span>
-            {/if}
-            {#if overlapMap.get(r.id)?.size}
-              {@const others = [...overlapMap.get(r.id)]}
-              <span class="ov" title="Also changes the same request: {others.map(nameOf).join(', ')}. When both change the same thing, the rule lower in the list wins.">⚠ overlaps {others.length}</span>
+              <span class="tg mono">{where(r)}</span>
             {/if}
           </div>
+        </div>
+        <div class="right">
+          {#if overlapMap.get(r.id)?.size}
+            {@const others = [...overlapMap.get(r.id)]}
+            <span class="ov" title="Changes the same thing as: {others.map(nameOf).join(', ')}. The rule lower in the list wins; turn one off if you only need one.">⚠</span>
+          {/if}
+          {#each ruleTypes(r).slice(0, 2) as t}<span class="type">{t}</span>{/each}
+          {#if ruleTypes(r).length > 2}<span class="type more2" title={ruleTypes(r).slice(2).join(', ')}>+{ruleTypes(r).length - 2}</span>{/if}
         </div>
         <button class="more" aria-label="More for {r.name}" onclick={e => { e.stopPropagation(); rowMenu(e, r); }}>⋯</button>
       </div>
@@ -127,7 +131,7 @@
   .search input { flex: 1; border: 0; background: none; outline: none; color: var(--txt); font-size: 12.5px; min-width: 0; }
   .list { flex: 1; min-height: 0; padding-bottom: 12px; }
   .sec { padding: 12px 16px 6px; font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
-  .r { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; margin: 1px 8px; padding: 9px 8px; border-radius: 8px; cursor: default; }
+  .r { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; margin: 1px 8px; padding: 9px 8px; border-radius: 8px; cursor: default; }
   .r:hover { background: var(--hover); }
   .r.sel { background: var(--sel); }
   .r.off .nm { color: var(--mut); }
@@ -136,7 +140,10 @@
   .mp { font: 600 9.5px var(--mono); padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, currentColor 14%, transparent); color: var(--mut); flex: none; }
   .tg { color: var(--mut); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
   .tg.warn { color: var(--warn); flex: none; }
-  .ov { margin-left: auto; color: var(--warn); font-size: 11px; flex: none; }
+  .right { display: flex; align-items: center; gap: 5px; flex: none; }
+  .type { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; background: var(--raise); border: 1px solid var(--line); color: var(--mut); white-space: nowrap; }
+  .r.off .type { opacity: 0.55; }
+  .ov { color: var(--warn); font-size: 12px; cursor: help; }
   .r.off .mp { opacity: 0.55; }
   .more { width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--dim); font-size: 15px; }
   .more:hover { background: var(--raise); color: var(--txt); }

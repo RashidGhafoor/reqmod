@@ -7,7 +7,7 @@
   import {openMenu} from '../lib/menus.js';
   import {editor as makeEditor} from '../lib/cm.js';
   import {pretty} from '../lib/fmt.js';
-  import {bodyAction, REQUEST_TYPES, parseGraphql, formatGraphql, describeRule, isAutoName, queryFieldDiff} from '../lib/rules.js';
+  import {bodyAction, REQUEST_TYPES, parseGraphql, formatGraphql, defaultName, isAutoName, queryFieldDiff} from '../lib/rules.js';
   import {diff} from '$shared/jsonpatch.js';
   import {applyPatch} from '$shared/jsonpatch.js';
   import HeaderRows from './HeaderRows.svelte';
@@ -15,7 +15,7 @@
   const ed = st.editor;
   const src = ed.source;                    // {detail, body, base64, original, postData} | null
   let rule = $state(JSON.parse(JSON.stringify(ed.rule)));
-  if (isAutoName(rule.name)) rule.name = '';   // generated names are shown by what the rule does
+  if (isAutoName(rule.name)) rule.name = '';   // generated names: the placeholder shows the default
   rule.actions ??= {};
   rule.match ??= {};
   const start = JSON.stringify($state.snapshot(rule));
@@ -266,8 +266,8 @@
     const actions = clean({response: clean(response), request: clean(request), delayMs, block}) ?? {};
     if (!Object.keys(actions).length) throw new Error('Nothing to change yet: edit the body or add a change');
     let name = rule.name.trim();
-    // a generated name is replaced by what the rule does
-    if (isAutoName(name)) name = describeRule({actions});
+    // no name typed: name it after the request it targets
+    if (isAutoName(name)) name = defaultName(rule);
     return {...$state.snapshot(rule), name, actions};
   }
 
@@ -324,7 +324,7 @@
 <div class="wrap">
   <div class="hd">
     <span class="kind">{ed.isNew ? 'New rule' : 'Edit rule'}</span>
-    <input id="rule-name" class="name" bind:value={rule.name} aria-label="Rule name" placeholder="Named after what it changes" />
+    <input id="rule-name" class="name" bind:value={rule.name} aria-label="Rule name" placeholder={defaultName(rule)} />
     <button class="switch" class:on={rule.enabled} onclick={() => (rule.enabled = !rule.enabled)} aria-label="Enabled" title={rule.enabled ? 'On' : 'Off'}></button>
   </div>
 
