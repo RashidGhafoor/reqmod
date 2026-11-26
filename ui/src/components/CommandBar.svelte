@@ -14,16 +14,21 @@
 
   const actions = $derived([
     st.chrome.state === 'running'
-      ? {label: 'Open a new tab in Chrome', hint: 'Chrome', run: () => run('newTab')}
+      ? {label: 'Close Chrome', hint: 'Chrome', run: () => run('closeChrome')}
       : {label: 'Launch Chrome', hint: 'Chrome', run: () => run('launch')},
-    {label: 'Reset Chrome profile…', hint: 'Chrome', run: onReset},
+    ...st.settings.urls.map(u => ({label: `Open ${u.name}`, hint: 'Saved URL',
+      run: () => run(st.chrome.state === 'running' ? 'newTab' : 'launch', {url: u.url})})),
+    {label: 'Save a URL…', hint: 'Saved URL', run: () => { st.urlDialog = {name: '', url: ''}; }},
+    {label: st.settings.rulesPaused ? 'Resume all rules' : 'Pause all rules', hint: 'Rules', run: () => run('setRulesPaused', {paused: !st.settings.rulesPaused})},
+    {label: 'New rule', hint: 'Rules', run: () => { st.editor = {rule: blankRule(), isNew: true, source: null}; }},
+    {label: 'Go to Rules', hint: 'Page', run: () => { st.page = 'rules'; }},
+    {label: 'Go to Traffic', hint: 'Page', run: () => { st.page = 'traffic'; }},
+    {label: 'Show all sites', hint: 'Filter', run: () => { st.focus = null; }},
+    {label: 'Show only requests changed by rules', hint: 'Filter', run: () => { st.kind = 'modified'; }},
+    {label: 'Show errors', hint: 'Filter', run: () => { st.kind = 'errors'; }},
     {label: 'Clear request list', hint: 'Ctrl L', run: () => run('clear')},
     {label: 'Open logs folder', hint: 'Diagnostics', run: () => run('openLogs')},
-    {label: st.recording ? 'Pause recording' : 'Resume recording', hint: 'Network', run: () => { st.recording = !st.recording; run('setRecording', {on: st.recording}); }},
-    {label: 'New rule', hint: 'Rules', run: () => { st.editor = {rule: blankRule(), isNew: true, source: null}; }},
-    {label: 'Manage rules', hint: 'Rules', run: () => { st.manager = true; }},
-    {label: 'Show only modified requests', hint: 'Filter', run: () => { st.kind = 'modified'; }},
-    {label: 'Show errors', hint: 'Filter', run: () => { st.kind = 'errors'; }},
+    {label: 'Reset Chrome profile…', hint: 'Chrome', run: onReset},
   ]);
 
   const results = $derived.by(() => {

@@ -10,15 +10,18 @@ export const R = new Records();
 
 export const st = $state({
     connected: null,   // null until the first connection attempt finishes
-    chrome: {state: 'stopped', tabs: []},
+    chrome: {state: 'stopped', site: null},
+    settings: {urls: [], rulesPaused: false},
     rules: [],
+    page: 'traffic',   // 'traffic' | 'rules'
+    focus: null,       // page host the list is focused on, or null = all sites
     selectedKey: null,
     kind: 'all',
     text: '',
-    recording: true,
     editor: null,      // {rule, isNew, source: {detail, body, original, base64}}
-    manager: false,
     palette: false,
+    menu: null,        // {x, y, items, minWidth?} — the one open dropdown/context menu
+    urlDialog: null,   // {id?, name, url} — save/edit a launch URL
     toast: null,       // {text, kind, action?: {label, run}}
     confirm: null,     // {title, body, okLabel, danger, run}
 });

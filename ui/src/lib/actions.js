@@ -31,7 +31,6 @@ export async function editResponse(key) {
 }
 
 export function editRule(rule) {
-    st.manager = false;
     st.editor = {rule: clone(rule), isNew: false, source: null};
 }
 

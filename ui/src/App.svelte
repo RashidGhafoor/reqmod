@@ -6,8 +6,10 @@
   import RequestList from './components/RequestList.svelte';
   import Inspector from './components/Inspector.svelte';
   import RuleEditor from './components/RuleEditor.svelte';
-  import RulesStrip from './components/RulesStrip.svelte';
-  import RulesManager from './components/RulesManager.svelte';
+  import Rail from './components/Rail.svelte';
+  import RulesPage from './components/RulesPage.svelte';
+  import Menu from './components/Menu.svelte';
+  import UrlDialog from './components/UrlDialog.svelte';
   import CommandBar from './components/CommandBar.svelte';
   import Toast from './components/Toast.svelte';
   import Confirm from './components/Confirm.svelte';
@@ -15,7 +17,8 @@
   onMount(() => {
     connect(msg => {
       switch (msg.t) {
-        case 'init': setAll(msg.records, msg.groups); st.rules = msg.rules; st.chrome = msg.chrome; break;
+        case 'init': setAll(msg.records, msg.groups); st.rules = msg.rules; st.chrome = msg.chrome; if (msg.settings) st.settings = msg.settings; break;
+        case 'settings': st.settings = msg.settings; break;
         case 'reqs': upsert(msg.recs); break;
         case 'evict': evict(msg.keys); break;
         case 'group': addGroup(msg.group); break;
@@ -45,11 +48,11 @@
     try { const v = Number(localStorage.getItem('reqmod.leftW')); if (v > 0) return v; } catch {}
     return Math.round(window.innerWidth * 0.44);
   }
-  const clampW = w => Math.max(MIN_LEFT, Math.min(window.innerWidth - MIN_RIGHT, w));
+  const clampW = w => Math.max(MIN_LEFT, Math.min(window.innerWidth - 60 - MIN_RIGHT, w));
   function startDrag(e) {
     e.preventDefault();
     dragging = true;
-    const move = ev => { leftW = clampW(ev.clientX); };
+    const move = ev => { leftW = clampW(ev.clientX - 60); };
     const up = () => {
       dragging = false;
       window.removeEventListener('pointermove', move);
@@ -70,10 +73,7 @@
   function onKey(e) {
     const typing = e.target.closest?.('input, textarea, select, .cm-editor');
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); st.palette = !st.palette; return; }
-    if (st.palette || st.confirm) return;
-    if (e.key === 'Escape') {
-      if (st.manager) { st.manager = false; return; }
-    }
+    if (st.palette || st.confirm || st.menu || st.urlDialog) return;
     if (typing) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') { e.preventDefault(); call('clear'); return; }
     if (e.key === '/') { e.preventDefault(); document.getElementById('filter')?.focus(); }
@@ -84,32 +84,38 @@
 
 <div class="shell">
   <TopBar onReset={resetProfile} />
+  <div class="body">
+  <Rail />
   <main class:dragging style:grid-template-columns="{leftW}px 0 minmax({MIN_RIGHT}px, 1fr)">
-    <section class="left"><RequestList /></section>
+    <section class="left">{#if st.page === 'rules'}<RulesPage />{:else}<RequestList />{/if}</section>
     <div class="divider" role="separator" aria-orientation="vertical" aria-label="Resize panels" tabindex="0"
          onpointerdown={startDrag} onkeydown={nudge} ondblclick={() => { leftW = clampW(Math.round(window.innerWidth * 0.44)); try { localStorage.removeItem('reqmod.leftW'); } catch {} }}></div>
     <section class="right">
       {#if st.editor}
         {#key st.editor.rule.id}<RuleEditor />{/key}
+      {:else if st.page === 'rules'}
+        <div class="empty"><h3>Pick a rule to edit it</h3><p>Or create one with <b>+ New rule</b>.</p></div>
       {:else}
         <Inspector />
       {/if}
     </section>
   </main>
-  <RulesStrip />
+  </div>
   {#if st.connected === false}
     <div class="offline">Reconnecting to ReqMod…</div>
   {/if}
 </div>
 
-{#if st.manager}<RulesManager />{/if}
+<Menu />
+{#if st.urlDialog}<UrlDialog />{/if}
 {#if st.palette}<CommandBar onReset={resetProfile} />{/if}
 {#if st.confirm}<Confirm />{/if}
 <Toast />
 
 <style>
   .shell { height: 100%; display: flex; flex-direction: column; }
-  main { flex: 1; min-height: 0; display: grid; }
+  .body { flex: 1; min-height: 0; display: flex; }
+  main { flex: 1; min-width: 0; min-height: 0; display: grid; }
   main.dragging { cursor: col-resize; user-select: none; }
   .left { border-right: 1px solid var(--line); min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
   .divider { position: relative; z-index: 5; width: 0; cursor: col-resize; outline: none; }
