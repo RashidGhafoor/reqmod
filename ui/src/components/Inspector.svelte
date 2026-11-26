@@ -4,7 +4,7 @@
   import {openMenu} from '../lib/menus.js';
   import {statusClass, statusText, ms, bytes, KIND_LABEL} from '../lib/fmt.js';
   import BodyView from './BodyView.svelte';
-  import {parseGraphql, formatGraphql} from '../lib/rules.js';
+  import {parseGraphql, formatGraphql, queryFieldDiff, displayName} from '../lib/rules.js';
 
   let tab = $state('response');
   let data = $state(null);
@@ -13,7 +13,7 @@
 
   // re-read the summary whenever the list updates (status, timing, modified)
   const rec = $derived(R.list && st.selectedKey ? byKey(st.selectedKey) : null);
-  const ruleNames = $derived(rec ? rec.modifiedBy.map(id => st.rules.find(r => r.id === id)?.name || 'deleted rule') : []);
+  const ruleNames = $derived(rec ? rec.modifiedBy.map(id => { const r = st.rules.find(x => x.id === id); return r ? displayName(r) : 'deleted rule'; }) : []);
   const ready = $derived(rec ? rec.status != null || !!rec.error : false);
 
   let reqSeq = 0;
@@ -34,7 +34,7 @@
   const changedBy = $derived(rec ? rec.modifiedBy.map(id => st.rules.find(r => r.id === id)).filter(Boolean) : []);
   function openRules(e) {
     if (changedBy.length === 1) return editRule(changedBy[0]);
-    openMenu(e, changedBy.map(r => ({label: r.name, run: () => editRule(r)})), {minWidth: 220});
+    openMenu(e, changedBy.map(r => ({label: displayName(r), run: () => editRule(r)})), {minWidth: 220});
   }
 
   // When a rule changed the request (not the response), compare the response
@@ -62,9 +62,7 @@
   const addedFields = $derived.by(() => {
     const now = parseGraphql(data?.postData), was = parseGraphql(data?.originalPostData);
     if (!now || !was) return [];
-    const count = q => { const m = new Map(); for (const l of formatGraphql(q).split('\n')) { const w = l.trim(); if (/^[A-Za-z_]\w*$/.test(w)) m.set(w, (m.get(w) || 0) + 1); } return m; };
-    const a = count(now.query), b = count(was.query);
-    return [...a].filter(([k, n]) => n > (b.get(k) || 0)).map(([k]) => k);
+    return queryFieldDiff(now.query, was.query).added;
   });
   const clock = t => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false});
 

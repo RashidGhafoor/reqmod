@@ -7,17 +7,18 @@
   import {openMenu} from '../lib/menus.js';
   import {editor as makeEditor} from '../lib/cm.js';
   import {pretty} from '../lib/fmt.js';
-  import {bodyAction, REQUEST_TYPES, parseGraphql, formatGraphql, changeSummary} from '../lib/rules.js';
+  import {bodyAction, REQUEST_TYPES, parseGraphql, formatGraphql, describeRule, isAutoName, queryFieldDiff} from '../lib/rules.js';
   import {diff} from '$shared/jsonpatch.js';
   import {applyPatch} from '$shared/jsonpatch.js';
   import HeaderRows from './HeaderRows.svelte';
 
   const ed = st.editor;
   const src = ed.source;                    // {detail, body, base64, original, postData} | null
-  const start = JSON.stringify(ed.rule);
   let rule = $state(JSON.parse(JSON.stringify(ed.rule)));
+  if (isAutoName(rule.name)) rule.name = '';   // generated names are shown by what the rule does
   rule.actions ??= {};
   rule.match ??= {};
+  const start = JSON.stringify($state.snapshot(rule));
   const A = rule.actions;
 
   // ---- WHEN ---------------------------------------------------------------
@@ -234,7 +235,18 @@
     }
     if (cards.includes('reqBody') && reqMode === 'gql') {
       const g = {};
-      if (gqlQuery.trim() && gqlQuery.trim() !== origQuery.trim()) g.query = gqlQuery;
+      if (gqlQuery.trim() && gqlQuery.trim() !== origQuery.trim()) {
+        g.query = gqlQuery;
+        // remember which fields were added/removed, so the rule can describe itself
+        if (origQuery) {
+          const d = queryFieldDiff(gqlQuery, origQuery);
+          if (d.added.length) g.addedFields = d.added;
+          if (d.removed.length) g.removedFields = d.removed;
+        } else if (savedGql?.addedFields || savedGql?.removedFields) {
+          if (savedGql.addedFields) g.addedFields = savedGql.addedFields;
+          if (savedGql.removedFields) g.removedFields = savedGql.removedFields;
+        }
+      }
       let vars;
       try { vars = JSON.parse(gqlVars || (gqlVarsRaw ? '[]' : '{}')); } catch { throw new Error('GraphQL variables must be valid JSON'); }
       if (gqlVarsRaw) {
@@ -253,9 +265,9 @@
     if (cards.includes('block')) block = true;
     const actions = clean({response: clean(response), request: clean(request), delayMs, block}) ?? {};
     if (!Object.keys(actions).length) throw new Error('Nothing to change yet: edit the body or add a change');
-    let name = rule.name.trim() || 'Untitled rule';
-    // an auto-named new rule ("X · edited") is named after what it changes
-    if (ed.isNew && / · edited$/.test(name)) name = `${name.replace(/ · edited$/, '')} · ${changeSummary({actions}).join(', ')}`;
+    let name = rule.name.trim();
+    // a generated name is replaced by what the rule does
+    if (isAutoName(name)) name = describeRule({actions});
     return {...$state.snapshot(rule), name, actions};
   }
 
@@ -312,7 +324,7 @@
 <div class="wrap">
   <div class="hd">
     <span class="kind">{ed.isNew ? 'New rule' : 'Edit rule'}</span>
-    <input id="rule-name" class="name" bind:value={rule.name} aria-label="Rule name" />
+    <input id="rule-name" class="name" bind:value={rule.name} aria-label="Rule name" placeholder="Named after what it changes" />
     <button class="switch" class:on={rule.enabled} onclick={() => (rule.enabled = !rule.enabled)} aria-label="Enabled" title={rule.enabled ? 'On' : 'Off'}></button>
   </div>
 

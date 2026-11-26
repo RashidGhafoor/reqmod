@@ -3,7 +3,8 @@
   import {call} from '../lib/api.js';
   import {run, toggleRule, editRule} from '../lib/actions.js';
   import {openMenu} from '../lib/menus.js';
-  import {ruleSentence, changeSummary, newId, blankRule} from '../lib/rules.js';
+  import {ruleSentence, newId, blankRule, displayName, overlaps} from '../lib/rules.js';
+  import {R} from '../lib/store.svelte.js';
   // What the rule targets: GraphQL operation, else path, else URL pattern
   const target = r => r.match?.graphqlOperation || r.match?.pathContains || (r.match?.urlRegex ? `/${r.match.urlRegex}/` : '') || r.match?.host || 'any URL';
   import {isCatchAll} from '$shared/match.js';
@@ -11,9 +12,12 @@
   let q = $state('');
   let fileInput;
 
+  const overlapMap = $derived(overlaps(st.rules, R.list));
+  const nameOf = id => { const r = st.rules.find(x => x.id === id); return r ? displayName(r) : 'a rule'; };
+
   const groups = $derived.by(() => {
     const needle = q.trim().toLowerCase();
-    const hit = r => !needle || r.name.toLowerCase().includes(needle) || ruleSentence(r).toLowerCase().includes(needle);
+    const hit = r => !needle || r.name.toLowerCase().includes(needle) || displayName(r).toLowerCase().includes(needle) || ruleSentence(r).toLowerCase().includes(needle);
     const by = new Map();
     for (const r of st.rules) {
       if (!hit(r)) continue;
@@ -87,7 +91,7 @@
            onclick={() => editRule(r)} onkeydown={e => { if (e.key === 'Enter') editRule(r); }}>
         <button class="switch" class:on={r.enabled} onclick={e => { e.stopPropagation(); toggleRule(r); }} aria-label="{r.enabled ? 'Turn off' : 'Turn on'} {r.name}"></button>
         <div class="info" title={ruleSentence(r)}>
-          <div class="nm">{r.name}</div>
+          <div class="nm">{displayName(r)}</div>
           <div class="line">
             {#if catchAll}
               <span class="tg warn">Every request</span>
@@ -95,8 +99,10 @@
               <span class="mp meth-{(r.match?.method || '').toUpperCase()}">{(r.match?.method || 'ANY').toUpperCase()}</span>
               <span class="tg mono">{target(r)}</span>
             {/if}
-            <span class="arr">→</span>
-            <span class="ch">{changeSummary(r).join(' · ')}</span>
+            {#if overlapMap.get(r.id)?.size}
+              {@const others = [...overlapMap.get(r.id)]}
+              <span class="ov" title="Also changes the same request: {others.map(nameOf).join(', ')}. When both change the same thing, the rule lower in the list wins.">⚠ overlaps {others.length}</span>
+            {/if}
           </div>
         </div>
         <button class="more" aria-label="More for {r.name}" onclick={e => { e.stopPropagation(); rowMenu(e, r); }}>⋯</button>
@@ -130,9 +136,8 @@
   .mp { font: 600 9.5px var(--mono); padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, currentColor 14%, transparent); color: var(--mut); flex: none; }
   .tg { color: var(--mut); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
   .tg.warn { color: var(--warn); flex: none; }
-  .arr { color: var(--dim); flex: none; }
-  .ch { color: var(--mod); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 0; }
-  .r.off .ch, .r.off .mp { opacity: 0.55; }
+  .ov { margin-left: auto; color: var(--warn); font-size: 11px; flex: none; }
+  .r.off .mp { opacity: 0.55; }
   .more { width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--dim); font-size: 15px; }
   .more:hover { background: var(--raise); color: var(--txt); }
 </style>

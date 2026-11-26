@@ -4,6 +4,7 @@
   import {statusClass, statusText, ms, bytes, clock, hostPath} from '../lib/fmt.js';
   import {editResponse, requestMenuItems} from '../lib/actions.js';
   import {openMenu} from '../lib/menus.js';
+  import {displayName} from '../lib/rules.js';
   import FilterBox from './FilterBox.svelte';
   import {call} from '../lib/api.js';
   import {toast} from '../lib/store.svelte.js';
@@ -106,7 +107,7 @@
     const {path} = hostPath(it.meta.url);
     return `${path.split('?')[0] || '/'} · ${clock(it.meta.at)}`;
   };
-  const ruleName = id => st.rules.find(x => x.id === id)?.name ?? 'deleted rule';
+  const ruleName = id => { const r = st.rules.find(x => x.id === id); return r ? displayName(r) : 'deleted rule'; };
 </script>
 
 <div class="fbox"><FilterBox /></div>

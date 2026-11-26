@@ -1,7 +1,7 @@
 <script>
   import {st, R} from '../lib/store.svelte.js';
   import {run, toggleRule, editRule} from '../lib/actions.js';
-  import {blankRule, matchSummary} from '../lib/rules.js';
+  import {blankRule, matchSummary, displayName} from '../lib/rules.js';
   import {statusText} from '../lib/fmt.js';
 
   let {onReset} = $props();
@@ -35,7 +35,7 @@
     for (const a of actions) if (has(a.label)) out.push({...a, sec: 'Actions'});
     for (const r of st.rules) {
       if (has(r.name) || has(matchSummary(r))) {
-        out.push({sec: 'Rules', label: r.name, hint: r.enabled ? 'on · Enter to edit' : 'off · Enter to edit', rule: r, run: () => editRule(r)});
+        out.push({sec: 'Rules', label: displayName(r), hint: r.enabled ? 'on · Enter to edit' : 'off · Enter to edit', rule: r, run: () => editRule(r)});
       }
     }
     if (needle) {

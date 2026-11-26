@@ -131,3 +131,72 @@ function breakLines(q) {
     }
     return out;
 }
+
+// Short "what this rule does", e.g. "Add placeholder to query + Return 500"
+const lastKey = path => decodeURIComponent(String(path).split('/').filter(Boolean).pop() || '').replace(/~1/g, '/').replace(/~0/g, '~');
+const one = (n, s, p = `${s}s`) => (n === 1 ? s : p);
+export function describeRule(rule) {
+    const a = rule.actions || {};
+    const out = [];
+    const g = a.request?.graphql;
+    if (g?.query) {
+        if (g.addedFields?.length) out.push(`Add ${g.addedFields.join(', ')} to query`);
+        else if (g.removedFields?.length) out.push(`Remove ${g.removedFields.join(', ')} from query`);
+        else out.push('Change GraphQL query');
+    }
+    if (g?.variablesPatch?.length) out.push(g.variablesPatch.length === 1 ? `Set ${lastKey(g.variablesPatch[0].path)} variable` : `Change ${g.variablesPatch.length} variables`);
+    const rh = a.request?.setHeaders ? Object.keys(a.request.setHeaders) : [];
+    if (rh.length) out.push(rh.length === 1 ? `Add header ${rh[0]}` : `Add ${rh.length} headers`);
+    if (a.request?.removeHeaders?.length) out.push(`Remove ${one(a.request.removeHeaders.length, 'header')} ${a.request.removeHeaders.length === 1 ? a.request.removeHeaders[0] : ''}`.trim());
+    if (a.request?.bodyPatch?.length) out.push(a.request.bodyPatch.length === 1 ? `Set ${lastKey(a.request.bodyPatch[0].path)} in request body` : `Change ${a.request.bodyPatch.length} request fields`);
+    if (typeof a.request?.body === 'string') out.push('Replace request body');
+    if (a.response?.status) out.push(`Return ${a.response.status}`);
+    const b = a.response?.body;
+    if (b?.mode === 'patch') out.push(b.patch.length === 1 ? `Set ${lastKey(b.patch[0].path)} in response` : `Change ${b.patch.length} response fields`);
+    if (b?.mode === 'replace') out.push('Replace response body');
+    const sh = a.response?.setHeaders ? Object.keys(a.response.setHeaders) : [];
+    if (sh.length) out.push(sh.length === 1 ? `Add response header ${sh[0]}` : `Add ${sh.length} response headers`);
+    if (a.delayMs) out.push(`Delay ${a.delayMs / 1000} s`);
+    if (a.block) out.push('Block request');
+    if (!out.length) return 'No changes yet';
+    return out.length > 2 ? `${out.slice(0, 2).join(' + ')} +${out.length - 2}` : out.join(' + ');
+}
+
+// Rules whose names were generated ("… · edited") are shown by what they do
+export const isAutoName = name => / · edited$/.test(name || '') || !name || name === 'New rule' || name === 'Untitled rule';
+export const displayName = rule => (isAutoName(rule.name) ? describeRule(rule) : rule.name);
+
+// Which enabled rules overlap: same conditions, or both matched one request in the list
+export function overlaps(rules, records) {
+    const key = r => JSON.stringify(Object.entries(r.match || {}).sort());
+    const on = rules.filter(r => r.enabled);
+    const out = new Map(on.map(r => [r.id, new Set()]));
+    for (let i = 0; i < on.length; i++) {
+        for (let j = i + 1; j < on.length; j++) {
+            if (key(on[i]) === key(on[j])) { out.get(on[i].id).add(on[j].id); out.get(on[j].id).add(on[i].id); }
+        }
+    }
+    for (const rec of records) {
+        if (rec.modifiedBy?.length > 1) {
+            for (const a of rec.modifiedBy) for (const b of rec.modifiedBy) if (a !== b && out.has(a) && out.has(b)) out.get(a).add(b);
+        }
+    }
+    return out;
+}
+
+// Field names added to / removed from a GraphQL query (one field per line once formatted)
+export function queryFieldDiff(newQ, oldQ) {
+    const count = q => {
+        const m = new Map();
+        for (const l of formatGraphql(q || '').split('\n')) {
+            const w = l.trim();
+            if (/^[A-Za-z_]\w*$/.test(w)) m.set(w, (m.get(w) || 0) + 1);
+        }
+        return m;
+    };
+    const a = count(newQ), b = count(oldQ);
+    return {
+        added: [...a].filter(([k, n]) => n > (b.get(k) || 0)).map(([k]) => k),
+        removed: [...b].filter(([k, n]) => n > (a.get(k) || 0)).map(([k]) => k),
+    };
+}
