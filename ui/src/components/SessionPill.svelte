@@ -14,26 +14,33 @@
     return [...latest].sort((a, b) => b[1] - a[1]).map(([host]) => ({host, n: counts.get(host) || 0}));
   });
 
+  // Show the site of the latest page load; a site picked in the menu stays
+  // until a page loads somewhere new.
+  let seenGroup = 0;
   $effect(() => {
-    const newest = sites[0]?.host ?? null;
+    let newest = null;
+    for (const g of Object.values(R.groups)) if (g.host && (!newest || g.id > newest.id)) newest = g;
     if (!newest) { st.focus = null; return; }
-    if (st.followLatest || !sites.some(s => s.host === st.focus)) st.focus = newest;
+    if (newest.id !== seenGroup) {
+      if (newest.host !== st.focus || !seenGroup) st.focus = newest.host;
+      seenGroup = newest.id;
+    }
+    if (!sites.some(s => s.host === st.focus)) st.focus = newest.host;
   });
 
   function open(e) {
     openMenu(e, [
-      {heading: 'Show traffic from'},
-      ...(sites.length ? sites.map(s => ({label: s.host, hint: String(s.n), dot: st.focus === s.host,
-        run: () => { st.focus = s.host; st.followLatest = false; }}))
-        : [{note: 'Sites appear here as you browse'}]),
-      {label: 'Switch automatically when I browse elsewhere', hint: st.followLatest ? 'On' : 'Off', run: () => { st.followLatest = !st.followLatest; }},
-      {sep: true},
+      ...(sites.length > 1 ? [
+        {heading: 'Show traffic from'},
+        ...sites.map(s => ({label: s.host, hint: String(s.n), dot: st.focus === s.host, run: () => { st.focus = s.host; }})),
+        {sep: true},
+      ] : []),
       ...statusMenuItems(onReset),
-    ], {minWidth: 320});
+    ], {minWidth: 280});
   }
 </script>
 
-<button class="pill" class:idle={!st.focus} onclick={open} title="Capturing · switch site, open a saved URL, or close Chrome">
+<button class="pill" class:idle={!st.focus} onclick={open} title="Capturing this site">
   <span class="live" aria-hidden="true"></span>
   <span class="site">{st.focus || 'Waiting for a page…'}</span>
   {#if sites.length > 1}<span class="more">+{sites.length - 1}</span>{/if}

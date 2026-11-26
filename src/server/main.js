@@ -165,7 +165,6 @@ const rpc = {
     listUrls: () => settings.get().urls,
     saveUrl({url}) { const saved = settings.saveUrl(url || {}); sendSettings(); return saved; },
     deleteUrl({id}) { settings.deleteUrl(id); sendSettings(); },
-    currentPageUrl: () => engine.groups.get(engine.lastGroup)?.url ?? null,
     setRulesPaused({paused}) { settings.setPaused(paused); log('rules.paused', {paused: !!paused}); sendSettings(); return !!paused; },
     closeChrome: () => stopBrowsing(),
     async newTab({url}) {

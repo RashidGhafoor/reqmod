@@ -15,7 +15,6 @@ export const st = $state({
     rules: [],
     page: 'traffic',   // 'traffic' | 'rules'
     focus: null,       // the site (page host) the list shows; null until a page has loaded
-    followLatest: true, // switch to each new site automatically until the user picks one
     selectedKey: null,
     kind: 'all',
     text: '',
