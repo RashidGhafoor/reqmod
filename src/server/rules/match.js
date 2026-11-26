@@ -10,7 +10,25 @@ function regex(src) {
     return regexCache.get(src);
 }
 
-// req: {method, url, postData?}
+// What kind of request this is, for the "request type" condition.
+// Chrome tells us via Sec-Fetch-Dest; Accept is the fallback for plain HTTP.
+export const REQUEST_TYPES = ['page', 'api', 'script', 'style', 'media', 'other'];
+export function requestType({dest, accept} = {}) {
+    switch ((dest || '').toLowerCase()) {
+    case 'document': case 'iframe': case 'frame': case 'embed': case 'object': return 'page';
+    case 'empty': return 'api';
+    case 'script': case 'worker': case 'sharedworker': case 'serviceworker': return 'script';
+    case 'style': return 'style';
+    case 'image': case 'font': case 'video': case 'audio': case 'track': return 'media';
+    case '': break;
+    default: return 'other';
+    }
+    if (/text\/html/i.test(accept || '')) return 'page';
+    if (/json|graphql/i.test(accept || '')) return 'api';
+    return 'other';
+}
+
+// req: {method, url, postData?, dest?, accept?}
 export function matches(rule, req) {
     const m = rule.match || {};
     let u;
@@ -23,6 +41,7 @@ export function matches(rule, req) {
         if (!re || !re.test(req.url)) return false;
     }
     if (m.bodyContains && !(req.postData || '').includes(m.bodyContains)) return false;
+    if (Array.isArray(m.types) && m.types.length && !m.types.includes(requestType(req))) return false;
     if (m.graphqlOperation) {
         const g = graphqlInfo(req.method, req.url, req.postData);
         if (!g || g.operation !== m.graphqlOperation) return false;
@@ -60,7 +79,8 @@ export function normalizeRule(rule) {
     const match = {};
     for (const [k, v] of Object.entries(rule.match || {})) {
         const val = typeof v === 'string' ? v.trim() : v;
-        if (val !== '' && val != null) match[k] = val;
+        if (val === '' || val == null || (Array.isArray(val) && !val.length)) continue;
+        match[k] = val;
     }
     return {...rule, match};
 }

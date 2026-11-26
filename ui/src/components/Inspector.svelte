@@ -54,6 +54,7 @@
     <div class="t">
       <span class="name">{rec.name}</span>
       {#if rec.modifiedBy.length}<span class="mtag">● modified by {ruleNames.join(', ')}</span>{/if}
+      {#if rec.protected}<span class="ptag">Protected · {rec.protected}</span>{/if}
     </div>
     <div class="url mono"><b class="meth-{rec.method}">{rec.method}</b> {rec.url}</div>
     <div class="facts">
@@ -77,15 +78,15 @@
   </div>
 
   <div class="actions">
-    <button class="btn primary" onclick={() => editResponse(rec.key)}>
+    <button class="btn primary" disabled={!!rec.protected} title={rec.protected ? "Protected traffic: rules never change it" : undefined} onclick={() => editResponse(rec.key)}>
       <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L6 12H4v-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
       {rec.modifiedBy.length === 1 ? 'Edit rule' : 'Edit response'} <kbd class="k">E</kbd>
     </button>
     <span class="div"></span>
-    <button class="btn" onclick={() => preset('fail', rec.key)} title="Always answer with HTTP 500">Fail · 500</button>
-    <button class="btn" onclick={() => preset('delay', rec.key)} title="Hold the request for 3 seconds">Delay · 3 s</button>
-    <button class="btn" onclick={() => preset('empty', rec.key)} title="Answer with empty data">Empty data</button>
-    <button class="btn" onclick={() => preset('block', rec.key)} title="Fail the request in the browser">Block</button>
+    <button class="btn" disabled={!!rec.protected} onclick={() => preset('fail', rec.key)} title="Always answer with HTTP 500">Fail · 500</button>
+    <button class="btn" disabled={!!rec.protected} onclick={() => preset('delay', rec.key)} title="Hold the request for 3 seconds">Delay · 3 s</button>
+    <button class="btn" disabled={!!rec.protected} onclick={() => preset('empty', rec.key)} title="Answer with empty data">Empty data</button>
+    <button class="btn" disabled={!!rec.protected} onclick={() => preset('block', rec.key)} title="Fail the request in the browser">Block</button>
   </div>
 
   <div class="body">
@@ -120,6 +121,7 @@
   .hd { padding: 14px 18px 12px; border-bottom: 1px solid var(--line); flex: none; }
   .t { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
   .name { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ptag { font-size: 11.5px; color: var(--mut); background: var(--raise); padding: 1px 7px; border-radius: 4px; white-space: nowrap; }
   .mtag { font-size: 11.5px; color: var(--mod); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .url { margin-top: 4px; font-size: 11.5px; color: var(--mut); word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 9px; font-size: 12px; color: var(--mut); }

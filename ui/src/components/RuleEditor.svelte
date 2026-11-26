@@ -5,7 +5,7 @@
   import {run} from '../lib/actions.js';
   import {editor as makeEditor} from '../lib/cm.js';
   import {pretty} from '../lib/fmt.js';
-  import {bodyAction} from '../lib/rules.js';
+  import {bodyAction, REQUEST_TYPES} from '../lib/rules.js';
   import {applyPatch} from '$shared/jsonpatch.js';
   import HeaderRows from './HeaderRows.svelte';
 
@@ -24,6 +24,13 @@
   let addOpen = $state(false);
   const present = $derived(COND.filter(([k]) => rule.match[k] != null && rule.match[k] !== ''));
   const missing = $derived(COND.filter(([k]) => rule.match[k] == null || rule.match[k] === ''));
+  function toggleType(k) {
+    const cur = new Set(rule.match.types || []);
+    if (cur.has(k)) cur.delete(k); else cur.add(k);
+    if (cur.size) rule.match.types = REQUEST_TYPES.map(([t]) => t).filter(t => cur.has(t));
+    else delete rule.match.types;
+  }
+  const noConditions = $derived(present.length === 0 && !(rule.match.types?.length));
   function addCond(k) { rule.match[k] = ''; editingCond = k; addOpen = false; }
   function dropCond(k) { delete rule.match[k]; if (editingCond === k) editingCond = null; }
   function finishCond(k) { if (!String(rule.match[k] ?? '').trim()) delete rule.match[k]; editingCond = null; }
@@ -155,7 +162,7 @@
   async function save(confirmedCatchAll = false) {
     let r;
     try { r = build(); } catch (e) { bodyError = e.message; toast(e.message, 'error'); return; }
-    if (!Object.values(r.match || {}).some(v => String(v ?? '').trim()) && !confirmedCatchAll) {
+    if (!Object.values(r.match || {}).some(v => (Array.isArray(v) ? v.length : String(v ?? '').trim())) && !confirmedCatchAll) {
       st.confirm = {
         title: 'Apply this rule to every request?',
         body: 'It has no conditions, so it will change every request on every site, including page loads. Add a condition such as "path contains /api/graphql" to narrow it.',
@@ -221,7 +228,7 @@
           </span>
         {/if}
       {/each}
-      {#if present.length === 0}<span class="every warnc">⚠ Every request on every site, including the pages themselves</span>{/if}
+      {#if noConditions}<span class="every warnc">⚠ Every request on every site, including the pages themselves</span>{/if}
       {#if missing.length}
         <span class="addwrap">
           <button class="chip add" onclick={() => (addOpen = !addOpen)}>+ condition</button>
@@ -233,6 +240,16 @@
         </span>
       {/if}
     </div>
+  </div>
+
+  <div class="typesrow">
+    <span class="tl">Request types</span>
+    <div class="seg small">
+      {#each REQUEST_TYPES as [k, label]}
+        <button class:on={rule.match.types?.includes(k)} onclick={() => toggleType(k)} aria-pressed={!!rule.match.types?.includes(k)}>{label}</button>
+      {/each}
+    </div>
+    <span class="dim tn">{rule.match.types?.length ? '' : 'Any type'}</span>
   </div>
 
   <div class="tabs" role="tablist">
@@ -330,6 +347,11 @@
   .chip.add:hover { color: var(--txt); }
   .every { font-size: 12px; }
   .warnc { color: var(--warn); }
+  .typesrow { display: flex; align-items: center; gap: 10px; padding: 8px 18px 2px; }
+  .tl { font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+  .seg.small button { padding: 3px 9px; font-size: 11.5px; }
+  .seg.small button.on { background: var(--acc-soft); color: var(--txt); box-shadow: 0 0 0 1px color-mix(in srgb, var(--acc) 45%, transparent); }
+  .tn { font-size: 11.5px; }
   .addwrap { position: relative; }
   .menu { position: absolute; top: 30px; left: 0; z-index: 10; padding: 4px; display: flex; flex-direction: column; min-width: 180px; border-radius: 9px; }
   .menu button { text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 6px; font-size: 12.5px; }

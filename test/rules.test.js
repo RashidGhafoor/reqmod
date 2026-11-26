@@ -162,3 +162,42 @@ test('normalizeRule drops empty conditions; isCatchAll flags rules with none', a
     assert.ok(isCatchAll({match: {host: '', pathContains: ''}}));
     assert.ok(!isCatchAll(r));
 });
+
+test('requestType classifies from Sec-Fetch-Dest, falling back to Accept', async () => {
+    const {requestType} = await import('../src/server/rules/match.js');
+    assert.equal(requestType({dest: 'document'}), 'page');
+    assert.equal(requestType({dest: 'iframe'}), 'page');
+    assert.equal(requestType({dest: 'empty'}), 'api');
+    assert.equal(requestType({dest: 'script'}), 'script');
+    assert.equal(requestType({dest: 'style'}), 'style');
+    assert.equal(requestType({dest: 'image'}), 'media');
+    assert.equal(requestType({dest: 'font'}), 'media');
+    assert.equal(requestType({accept: 'text/html,application/xhtml+xml'}), 'page');
+    assert.equal(requestType({accept: 'application/json'}), 'api');
+    assert.equal(requestType({}), 'other');
+});
+
+test('types condition limits a rule to request types', () => {
+    const r = rule({match: {types: ['api']}});
+    assert.ok(matches(r, req({dest: 'empty'})));
+    assert.ok(!matches(r, req({dest: 'document'})), 'page loads excluded');
+    assert.ok(matches(rule({match: {types: ['api', 'page']}}), req({dest: 'document'})));
+    assert.ok(matches(rule({match: {types: []}}), req({dest: 'script'})), 'empty list = any type');
+});
+
+test('normalizeRule drops an empty types list', async () => {
+    const {normalizeRule} = await import('../src/server/rules/match.js');
+    assert.deepEqual(normalizeRule({match: {types: []}}).match, {});
+});
+
+test('protectedReason covers verification, anti-fraud and Chrome-internal traffic only', async () => {
+    const {protectedReason} = await import('../src/server/proxy/engine.js');
+    assert.match(protectedReason('https://stage.upwork.com/cdn-cgi/challenge-platform/h/g/x'), /Cloudflare/);
+    assert.match(protectedReason('https://mpsnare.iesnare.com/snare.js'), /fraud/i);
+    assert.match(protectedReason('https://www.google.com/recaptcha/api2/anchor'), /reCAPTCHA/);
+    assert.match(protectedReason('https://www.gstatic.com/recaptcha/releases/x/recaptcha__en.js'), /reCAPTCHA/);
+    assert.match(protectedReason('https://update.googleapis.com/x', {internal: true}), /Chrome/);
+    assert.equal(protectedReason('https://stage.upwork.com/api/graphql/v1'), null);
+    assert.equal(protectedReason('https://www.google.com/search?q=recaptcha'), null);
+    assert.equal(protectedReason('https://iesnare.com.evil.example/x'), null);
+});

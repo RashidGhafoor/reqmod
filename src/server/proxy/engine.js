@@ -22,6 +22,23 @@ function defaultCAs() {
     try { for (const c of tls.getCACertificates('system')) set.add(c); } catch { /* older Node */ }
     return [...set];
 }
+// Traffic that rules never change, whatever they match: changing it can only
+// break login or verification, and it is never what you are testing.
+const PROTECTED = [
+    [u => u.pathname.startsWith('/cdn-cgi/challenge-platform/'), 'Cloudflare verification'],
+    [u => /(^|\.)iesnare\.com$/.test(u.hostname), 'Anti-fraud device check (iovation)'],
+    [u => /(^|\.)(recaptcha\.net)$/.test(u.hostname) || (/^www\.(google|gstatic)\.com$/.test(u.hostname) && u.pathname.startsWith('/recaptcha/')), 'reCAPTCHA'],
+    [u => /(^|\.)hcaptcha\.com$/.test(u.hostname), 'hCaptcha'],
+    [u => /(^|\.)(arkoselabs|funcaptcha)\.com$/.test(u.hostname), 'Arkose verification'],
+];
+export function protectedReason(url, {internal = false} = {}) {
+    if (internal) return "Chrome's own background traffic";
+    let u;
+    try { u = new URL(url); } catch { return null; }
+    for (const [test, reason] of PROTECTED) if (test(u)) return reason;
+    return null;
+}
+
 const CF_COOKIES = /^(__cf_bm|cf_clearance|_cfuvid|__cflb|cf_chl_[\w-]*)$/i;
 
 export const DEFAULT_BYPASS = [
@@ -71,7 +88,7 @@ function kindOf(dest, gql, mime) {
 }
 
 const SUMMARY_KEYS = ['key', 'group', 'method', 'url', 'host', 'path', 'name', 'kind', 'status', 'statusText',
-    'mime', 'size', 'startedAt', 'duration', 'error', 'modifiedBy', 'fromCache'];
+    'mime', 'size', 'startedAt', 'duration', 'error', 'modifiedBy', 'fromCache', 'protected'];
 export const summary = rec => Object.fromEntries(SUMMARY_KEYS.map(k => [k, rec[k]]));
 
 export class ProxyEngine extends EventEmitter {
@@ -258,9 +275,15 @@ export class ProxyEngine extends EventEmitter {
         const postText = reqBody.length && reqBody.length < 4 * 1024 * 1024 ? reqBody.toString('utf8') : undefined;
         let headerList = pairs(req.rawHeaders).filter(([k]) => !HOP_BY_HOP.has(k.toLowerCase()));
 
-        const rules = matchingRules(this.store.rules(), {method: req.method, url, postData: postText});
-        const fromPage = !this.hideBrowserTraffic || !isBrowserInternal(headerList, secure);
+        const internal = this.hideBrowserTraffic && isBrowserInternal(headerList, secure);
+        const fromPage = !internal;
+        const guard = protectedReason(url, {internal});
+        const rules = guard ? [] : matchingRules(this.store.rules(), {
+            method: req.method, url, postData: postText,
+            dest: headerOf(headerList, 'sec-fetch-dest'), accept: headerOf(headerList, 'accept'),
+        });
         const rec = this.recording && fromPage ? this._newRecord(req, url, u, headerList, reqBody, postText) : null;
+        if (rec && guard) rec.protected = guard;
 
         // Request stage
         const reqRules = rules.filter(needsRequestStage);

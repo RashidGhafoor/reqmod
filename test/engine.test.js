@@ -274,3 +274,17 @@ test('Chrome\'s own background requests (no Sec-Fetch headers) are proxied but n
         quiet.stop();
     }
 });
+
+test('protected traffic is never modified by rules, even catch-all ones, but is still listed', async () => {
+    rule('all', {}, {request: {setHeaders: {'X-All': '1'}}, response: {status: 418}});
+    const normal = await viaProxy(`https://localhost:${httpsPort}/page?normal`, {headers: {'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors'}});
+    assert.equal(normal.status, 418, 'catch-all applies to normal traffic');
+    const cf = await viaProxy(`https://localhost:${httpsPort}/cdn-cgi/challenge-platform/h/g/x`, {headers: {'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors'}});
+    assert.equal(cf.status, 200, 'Cloudflare challenge path untouched');
+    assert.equal(seenHeaders['x-all'], undefined);
+    await settle();
+    const rec = engine.records().filter(r => r.url.includes('/cdn-cgi/challenge-platform/')).at(-1);
+    assert.match(rec.protected, /Cloudflare/);
+    assert.deepEqual(rec.modifiedBy, []);
+    store.remove('all');
+});

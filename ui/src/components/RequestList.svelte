@@ -181,6 +181,9 @@
             <span class="c c-name">
               <span class="nm">{r.name}</span>
               {#if it.pageHost && r.host !== it.pageHost}<span class="hp">{r.host}</span>{/if}
+              {#if r.protected}<span class="prot" title="Protected: rules never change this ({r.protected})">
+                <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M5 7V5a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1Zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2Z"/></svg>
+              </span>{/if}
               {#if r.modifiedBy.length}
                 <span class="rule" title="Changed by: {r.modifiedBy.map(ruleName).join(', ')}">✓ {r.modifiedBy.length === 1 ? ruleName(r.modifiedBy[0]) : `${r.modifiedBy.length} rules`}</span>
               {/if}
@@ -248,6 +251,7 @@
   .c-name { gap: 8px; min-width: 0; }
   .nm { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
   .hp { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+  .prot { color: var(--dim); display: inline-flex; flex: none; }
   .rule {
     margin-left: auto; flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
     font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--mod-soft); color: var(--mod);

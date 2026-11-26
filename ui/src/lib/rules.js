@@ -40,6 +40,9 @@ export function changeSummary(rule) {
     return out.length ? out : ['No changes yet'];
 }
 
+export const REQUEST_TYPES = [['page', 'Page'], ['api', 'API'], ['script', 'Script'], ['style', 'Style'], ['media', 'Media'], ['other', 'Other']];
+const TYPE_LABEL = Object.fromEntries(REQUEST_TYPES);
+
 export function matchSummary(rule) {
     const m = rule.match || {};
     const parts = [];
@@ -49,6 +52,7 @@ export function matchSummary(rule) {
     if (m.pathContains) parts.push(m.pathContains);
     if (m.urlRegex) parts.push(`/${m.urlRegex}/`);
     if (m.bodyContains) parts.push(`body ∋ "${m.bodyContains}"`);
+    if (m.types?.length) parts.push(m.types.map(t => TYPE_LABEL[t] || t).join('/') + ' only');
     return parts.join(' · ') || 'Every request';
 }
 
