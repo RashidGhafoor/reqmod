@@ -166,20 +166,49 @@ export function describeRule(rule) {
 export const isAutoName = name => / · edited$/.test(name || '') || !name || name === 'New rule' || name === 'Untitled rule';
 export const displayName = rule => (isAutoName(rule.name) ? describeRule(rule) : rule.name);
 
-// Which enabled rules overlap: same conditions, or both matched one request in the list
+// What a rule changes, as comparable keys: two rules only conflict when they
+// touch the same thing (same header, both the status, both the query, …).
+function touches(rule) {
+    const a = rule.actions || {}, out = new Set();
+    const lc = k => String(k).toLowerCase();
+    for (const k of Object.keys(a.request?.setHeaders || {})) out.add(`reqh:${lc(k)}`);
+    for (const k of a.request?.removeHeaders || []) out.add(`reqh:${lc(k)}`);
+    for (const k of Object.keys(a.response?.setHeaders || {})) out.add(`resh:${lc(k)}`);
+    for (const k of a.response?.removeHeaders || []) out.add(`resh:${lc(k)}`);
+    if (typeof a.request?.body === 'string') out.add('reqbody:*');
+    for (const op of a.request?.bodyPatch || []) out.add(`reqbody:${op.path}`);
+    if (a.request?.graphql?.query) out.add('gql:query');
+    for (const op of a.request?.graphql?.variablesPatch || []) out.add(`gql:var:${op.path}`);
+    if (a.response?.status) out.add('status');
+    if (a.response?.body?.mode === 'replace') out.add('resbody:*');
+    for (const op of a.response?.body?.patch || []) out.add(`resbody:${op.path}`);
+    return out;
+}
+function clash(x, y) {
+    for (const k of x) {
+        if (y.has(k)) return true;
+        const [kind] = k.split(':');
+        // replacing a whole body clashes with any field edit of that body
+        if ((kind === 'reqbody' || kind === 'resbody') && (y.has(`${kind}:*`) || (k === `${kind}:*` && [...y].some(v => v.startsWith(`${kind}:`))))) return true;
+    }
+    return false;
+}
+
+// Enabled rules that change the same thing on the same requests
 export function overlaps(rules, records) {
     const key = r => JSON.stringify(Object.entries(r.match || {}).sort());
     const on = rules.filter(r => r.enabled);
+    const t = new Map(on.map(r => [r.id, touches(r)]));
     const out = new Map(on.map(r => [r.id, new Set()]));
-    for (let i = 0; i < on.length; i++) {
-        for (let j = i + 1; j < on.length; j++) {
-            if (key(on[i]) === key(on[j])) { out.get(on[i].id).add(on[j].id); out.get(on[j].id).add(on[i].id); }
-        }
-    }
+    const sameTarget = new Set();
+    for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) if (key(on[i]) === key(on[j])) sameTarget.add(`${on[i].id}|${on[j].id}`);
     for (const rec of records) {
-        if (rec.modifiedBy?.length > 1) {
-            for (const a of rec.modifiedBy) for (const b of rec.modifiedBy) if (a !== b && out.has(a) && out.has(b)) out.get(a).add(b);
-        }
+        const ids = (rec.modifiedBy || []).filter(id => out.has(id));
+        for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) sameTarget.add(`${ids[i]}|${ids[j]}`);
+    }
+    for (const pair of sameTarget) {
+        const [a, b] = pair.split('|');
+        if (clash(t.get(a), t.get(b))) { out.get(a).add(b); out.get(b).add(a); }
     }
     return out;
 }
