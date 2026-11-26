@@ -93,7 +93,7 @@ export function requestMenuItems(rec, {withCopy = true} = {}) {
     const ed = focus => () => openEditor(rec.key, focus);
     const items = [
         ...(locked ? [{note: `Protected · ${rec.protected}`}] : []),
-        {label: 'Change response…', hint: 'E', disabled: locked, run: ed('body')},
+        {label: 'Change response body…', hint: 'E', disabled: locked, run: ed('body')},
         {label: 'Change status code…', disabled: locked, run: ed('status')},
         {label: 'Add / remove header…', disabled: locked, run: ed('header')},
         ...(!['GET', 'HEAD', 'OPTIONS'].includes(rec.method) ? [{label: 'Change request body…', disabled: locked, run: ed('reqBody')}] : []),

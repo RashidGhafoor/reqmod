@@ -101,14 +101,13 @@
       <button class:on={tab === 'response'} onclick={() => (tab = 'response')}>Response</button>
     </div>
     <span class="sp"></span>
-    <div class="split" class:off={!!rec.protected}>
-      <button class="main" disabled={!!rec.protected} onclick={() => editResponse(rec.key)}
-        title={rec.protected ? `Protected (${rec.protected}): rules never change it` : 'Change this response (E)'}>
-        <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L6 12H4v-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-        Modify
-      </button>
-      <button class="arrow" aria-label="More ways to modify" onclick={e => openMenu(e, requestMenuItems(rec, {withCopy: false}), {minWidth: 240, alignRight: true})}>▾</button>
-    </div>
+    <button class="create" disabled={!!rec.protected}
+      title={rec.protected ? `Protected (${rec.protected}): rules never change it` : 'Create a rule for this request'}
+      onclick={e => openMenu(e, requestMenuItems(rec, {withCopy: false}), {minWidth: 250, alignRight: true})}>
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      Create rule
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
     <button class="more" aria-label="More" title="More" onclick={e => openMenu(e, [
       {label: 'Copy as cURL', run: () => copyCurl(rec.key)},
       {label: 'Copy URL', run: () => copyUrl(rec.key)},
@@ -177,6 +176,9 @@
   .rtag { border: 0; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--mod-soft); color: var(--mod); white-space: nowrap; }
   .rtag.big { font-size: 12px; padding: 3px 9px; }
   .cdot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--mod); margin-left: 6px; vertical-align: middle; }
+  .create { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px 0 12px; border: 0; border-radius: 8px; background: var(--acc); color: var(--acc-ink); font-weight: 600; font-size: 12.5px; }
+  .create:hover:not(:disabled) { filter: brightness(1.08); }
+  .create:disabled { opacity: 0.5; cursor: default; }
   .split { display: inline-flex; border-radius: 8px; overflow: hidden; }
   .split button { display: inline-flex; align-items: center; gap: 6px; height: 30px; border: 0; background: var(--acc); color: var(--acc-ink); font-weight: 600; font-size: 12.5px; }
   .split .main { padding: 0 12px; }

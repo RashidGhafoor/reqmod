@@ -32,7 +32,7 @@ export function changeSummary(rule) {
     const out = [];
     if (a.block) out.push('Block');
     if (a.response?.status) out.push(`Status ${a.response.status}`);
-    if (a.response?.body?.mode === 'patch') out.push(`${a.response.body.patch.length} field${a.response.body.patch.length === 1 ? '' : 's'}`);
+    if (a.response?.body?.mode === 'patch') out.push(`Response body (${a.response.body.patch.length} field${a.response.body.patch.length === 1 ? '' : 's'})`);
     if (a.response?.body?.mode === 'replace') out.push('Response body');
     if (a.response?.setHeaders || a.response?.removeHeaders) out.push('Response headers');
     if (a.request?.setHeaders || a.request?.removeHeaders) out.push('Request headers');

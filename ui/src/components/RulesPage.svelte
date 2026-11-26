@@ -3,13 +3,11 @@
   import {call} from '../lib/api.js';
   import {run, toggleRule, editRule} from '../lib/actions.js';
   import {openMenu} from '../lib/menus.js';
-  import {ruleSentence, timeAgo, newId, blankRule} from '../lib/rules.js';
+  import {ruleSentence, changeSummary, matchSummary, newId, blankRule} from '../lib/rules.js';
   import {isCatchAll} from '$shared/match.js';
 
   let q = $state('');
   let fileInput;
-  let now = $state(Date.now());
-  $effect(() => { const t = setInterval(() => (now = Date.now()), 30000); return () => clearInterval(t); });
 
   const groups = $derived.by(() => {
     const needle = q.trim().toLowerCase();
@@ -86,11 +84,13 @@
       <div class="r" class:off={!r.enabled} class:sel={st.editor?.rule.id === r.id} role="button" tabindex="0"
            onclick={() => editRule(r)} onkeydown={e => { if (e.key === 'Enter') editRule(r); }}>
         <button class="switch" class:on={r.enabled} onclick={e => { e.stopPropagation(); toggleRule(r); }} aria-label="{r.enabled ? 'Turn off' : 'Turn on'} {r.name}"></button>
-        <div class="info">
+        <div class="info" title={ruleSentence(r)}>
           <div class="nm">{r.name}</div>
-          <div class="sn mono" class:warn={catchAll}>{catchAll ? '⚠ ' : ''}{ruleSentence(r)}</div>
+          <div class="tags">
+            {#if catchAll}<span class="tag warn">Every request</span>{/if}
+            {#each changeSummary(r) as c}<span class="tag">{c}</span>{/each}
+          </div>
         </div>
-        <span class="hits" title="Times applied">{#if r.hits}{r.hits} hit{r.hits === 1 ? '' : 's'}{#if r.lastHitAt} · {(now, timeAgo(r.lastHitAt))}{/if}{:else}<span class="dim">not used yet</span>{/if}</span>
         <button class="more" aria-label="More for {r.name}" onclick={e => { e.stopPropagation(); rowMenu(e, r); }}>⋯</button>
       </div>
     {/each}
@@ -113,15 +113,15 @@
   .search input { flex: 1; border: 0; background: none; outline: none; color: var(--txt); font-size: 12.5px; min-width: 0; }
   .list { flex: 1; min-height: 0; padding-bottom: 12px; }
   .sec { padding: 12px 16px 6px; font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
-  .r { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; margin: 1px 8px; padding: 9px 8px; border-radius: 8px; cursor: default; }
+  .r { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; margin: 1px 8px; padding: 9px 8px; border-radius: 8px; cursor: default; }
   .r:hover { background: var(--hover); }
   .r.sel { background: var(--sel); }
   .r.off .nm { color: var(--mut); }
   .nm { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sn { font-size: 11px; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
-  .sn.warn { color: var(--warn); }
-  .hits { font-size: 11.5px; color: var(--mod); white-space: nowrap; }
-  .r.off .hits { color: var(--dim); }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .tag { font-size: 10.5px; padding: 1px 7px; border-radius: 4px; background: var(--raise); border: 1px solid var(--line); color: var(--mut); white-space: nowrap; }
+  .tag.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+  .r.off .tag { opacity: 0.6; }
   .more { width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--dim); font-size: 15px; }
   .more:hover { background: var(--raise); color: var(--txt); }
 </style>

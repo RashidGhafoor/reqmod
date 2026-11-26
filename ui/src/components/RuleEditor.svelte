@@ -7,7 +7,7 @@
   import {openMenu} from '../lib/menus.js';
   import {editor as makeEditor} from '../lib/cm.js';
   import {pretty} from '../lib/fmt.js';
-  import {bodyAction, REQUEST_TYPES, parseGraphql, formatGraphql} from '../lib/rules.js';
+  import {bodyAction, REQUEST_TYPES, parseGraphql, formatGraphql, changeSummary} from '../lib/rules.js';
   import {diff} from '$shared/jsonpatch.js';
   import {applyPatch} from '$shared/jsonpatch.js';
   import HeaderRows from './HeaderRows.svelte';
@@ -253,7 +253,10 @@
     if (cards.includes('block')) block = true;
     const actions = clean({response: clean(response), request: clean(request), delayMs, block}) ?? {};
     if (!Object.keys(actions).length) throw new Error('Nothing to change yet: edit the body or add a change');
-    return {...$state.snapshot(rule), name: rule.name.trim() || 'Untitled rule', actions};
+    let name = rule.name.trim() || 'Untitled rule';
+    // an auto-named new rule ("X · edited") is named after what it changes
+    if (ed.isNew && / · edited$/.test(name)) name = `${name.replace(/ · edited$/, '')} · ${changeSummary({actions}).join(', ')}`;
+    return {...$state.snapshot(rule), name, actions};
   }
 
   let saving = $state(false);
