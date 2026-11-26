@@ -227,7 +227,7 @@ process.on('SIGTERM', shutdown);
 if (process.env.REQMOD_NO_WINDOW) {
     console.log(`ReqMod UI: ${ui.url}`);
 } else {
-    const chrome = await launchChrome({profileDir: UI_PROFILE, args: [`--app=${ui.url}`, '--window-size=1320,820', '--class=reqmod']});
+    const chrome = await launchChrome({profileDir: UI_PROFILE, args: [`--app=${ui.url}`, '--start-maximized', '--class=reqmod']});
     const cdp = await Cdp.connect(chrome.wsUrl);
     uiWindow = {chrome, cdp};
     chrome.proc.once('exit', shutdown);
