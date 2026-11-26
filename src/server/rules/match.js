@@ -54,3 +54,15 @@ export function patternsFor(rules) {
     }
     return [...out.values()];
 }
+
+// Empty strings mean "no condition"; strip them so the rule file says what it does
+export function normalizeRule(rule) {
+    const match = {};
+    for (const [k, v] of Object.entries(rule.match || {})) {
+        const val = typeof v === 'string' ? v.trim() : v;
+        if (val !== '' && val != null) match[k] = val;
+    }
+    return {...rule, match};
+}
+
+export const isCatchAll = rule => Object.keys(normalizeRule(rule).match).length === 0;

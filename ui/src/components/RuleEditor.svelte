@@ -152,9 +152,17 @@
   function compact(t) { try { return JSON.stringify(JSON.parse(t)); } catch { return t; } }
 
   let saving = $state(false);
-  async function save() {
+  async function save(confirmedCatchAll = false) {
     let r;
     try { r = build(); } catch (e) { bodyError = e.message; toast(e.message, 'error'); return; }
+    if (!Object.values(r.match || {}).some(v => String(v ?? '').trim()) && !confirmedCatchAll) {
+      st.confirm = {
+        title: 'Apply this rule to every request?',
+        body: 'It has no conditions, so it will change every request on every site, including page loads. Add a condition such as "path contains /api/graphql" to narrow it.',
+        okLabel: 'Save anyway', danger: true, run: () => save(true),
+      };
+      return;
+    }
     saving = true;
     try {
       await call('saveRule', {rule: r});
@@ -213,7 +221,7 @@
           </span>
         {/if}
       {/each}
-      {#if present.length === 0}<span class="dim every">Every request</span>{/if}
+      {#if present.length === 0}<span class="every warnc">⚠ Every request on every site, including the pages themselves</span>{/if}
       {#if missing.length}
         <span class="addwrap">
           <button class="chip add" onclick={() => (addOpen = !addOpen)}>+ condition</button>
@@ -296,7 +304,7 @@
     {#if !ed.isNew}<button class="btn ghost danger" onclick={remove}>Delete</button>{/if}
     <span class="sp"></span>
     <button class="btn" onclick={close}>Cancel <kbd>Esc</kbd></button>
-    <button class="btn primary" onclick={save} disabled={saving}>{ed.isNew ? 'Save rule' : 'Update rule'} <kbd class="k">Ctrl ↵</kbd></button>
+    <button class="btn primary" onclick={() => save()} disabled={saving}>{ed.isNew ? 'Save rule' : 'Update rule'} <kbd class="k">Ctrl ↵</kbd></button>
   </div>
 </div>
 
@@ -321,6 +329,7 @@
   .chip.add { background: none; border-style: dashed; color: var(--mut); padding: 0 10px; }
   .chip.add:hover { color: var(--txt); }
   .every { font-size: 12px; }
+  .warnc { color: var(--warn); }
   .addwrap { position: relative; }
   .menu { position: absolute; top: 30px; left: 0; z-index: 10; padding: 4px; display: flex; flex-direction: column; min-width: 180px; border-radius: 9px; }
   .menu button { text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 6px; font-size: 12.5px; }

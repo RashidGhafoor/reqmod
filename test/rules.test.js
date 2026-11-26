@@ -154,3 +154,11 @@ test('makePreset builds fail / delay / empty / block rules', () => {
     assert.ok(makePreset('empty', gql).name.includes('jobDetails'));
 });
 
+
+test('normalizeRule drops empty conditions; isCatchAll flags rules with none', async () => {
+    const {normalizeRule, isCatchAll} = await import('../src/server/rules/match.js');
+    const r = normalizeRule({id: 'x', match: {host: '', pathContains: '  ', method: '', graphqlOperation: 'jobDetails'}, actions: {}});
+    assert.deepEqual(r.match, {graphqlOperation: 'jobDetails'});
+    assert.ok(isCatchAll({match: {host: '', pathContains: ''}}));
+    assert.ok(!isCatchAll(r));
+});

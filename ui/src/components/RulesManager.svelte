@@ -60,7 +60,7 @@
           <button class="switch" class:on={r.enabled} onclick={() => toggleRule(r)} aria-label="Toggle {r.name}"></button>
           <div class="info">
             <button class="nm" onclick={() => editRule(r)}>{r.name}</button>
-            <div class="m mono">{matchSummary(r)}</div>
+            <div class="m mono" class:catchall={matchSummary(r) === 'Every request'}>{matchSummary(r) === 'Every request' ? '⚠ Every request on every site' : matchSummary(r)}</div>
           </div>
           <div class="tags">{#each changeSummary(r) as c}<span class="tag">{c}</span>{/each}</div>
           <span class="hits" title="Times applied">{r.hits || 0} hits</span>
@@ -96,6 +96,7 @@
   .nm { border: 0; background: none; padding: 0; font-weight: 600; font-size: 13px; text-align: left; }
   .nm:hover { text-decoration: underline; text-underline-offset: 2px; }
   .m { font-size: 11.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m.catchall { color: var(--warn); }
   .tags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
   .tag { font-size: 11px; padding: 1px 7px; border-radius: 5px; background: var(--mod-soft); color: var(--mod); white-space: nowrap; }
   .hits { font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }

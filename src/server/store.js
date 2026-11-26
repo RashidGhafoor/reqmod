@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {normalizeRule} from './rules/match.js';
 
 // Rules live in <dir>/rules.json. Writes are atomic (tmp + rename); hit counts
 // are batched so a busy page doesn't rewrite the file on every request.
@@ -11,7 +12,7 @@ export function createStore(dir) {
         const raw = fs.readFileSync(file, 'utf8');
         try {
             const parsed = JSON.parse(raw);
-            rules = Array.isArray(parsed.rules) ? parsed.rules : Array.isArray(parsed) ? parsed : [];
+            rules = (Array.isArray(parsed.rules) ? parsed.rules : Array.isArray(parsed) ? parsed : []).map(normalizeRule);
         } catch {
             fs.writeFileSync(file + '.bak', raw);
             rules = [];
@@ -31,6 +32,7 @@ export function createStore(dir) {
         rules: () => rules,
         get: id => rules.find(r => r.id === id),
         upsert(rule) {
+            rule = normalizeRule(rule);
             const i = rules.findIndex(r => r.id === rule.id);
             if (i >= 0) rules[i] = rule; else rules.push(rule);
             write();
