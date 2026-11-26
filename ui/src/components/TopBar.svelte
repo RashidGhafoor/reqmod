@@ -11,6 +11,7 @@
 
 <header>
   <div class="left">
+    <div class="brand" aria-label="ReqMod"><img src="/icon.svg" alt="" width="20" height="20" /><span>ReqMod</span></div>
     {#if running}
       <SessionPill {onReset} />
     {:else}
@@ -25,7 +26,7 @@
     {/if}
   </div>
 
-  <div class="brand" aria-label="ReqMod"><img src="/icon.svg" alt="" width="22" height="22" /><span>ReqMod</span></div>
+  <div class="middle"></div>
 
   <div class="right">
     <button class="rules" class:paused onclick={() => run('setRulesPaused', {paused: !paused}).catch(() => {})}
@@ -45,7 +46,7 @@
   }
   .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .right { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
-  .brand { justify-self: center; display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; user-select: none; }
+  .brand { display: flex; align-items: center; gap: 8px; margin-right: 4px; font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; user-select: none; }
   .brand span { background: linear-gradient(90deg, var(--txt), color-mix(in srgb, var(--acc) 70%, var(--txt))); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); flex: none; }
   .dot.busy { background: var(--acc-ink); box-shadow: none; animation: blink 1s infinite; }
