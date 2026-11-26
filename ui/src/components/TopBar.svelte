@@ -1,7 +1,8 @@
 <script>
   import {st} from '../lib/store.svelte.js';
   import {openMenu, launchMenuItems, statusMenuItems, run} from '../lib/menus.js';
-  import SiteFocus from './SiteFocus.svelte';
+  import SiteSwitch from './SiteSwitch.svelte';
+  import FilterBox from './FilterBox.svelte';
   let {onReset} = $props();
 
   const running = $derived(st.chrome.state === 'running');
@@ -26,9 +27,10 @@
           onclick={e => openMenu(e, launchMenuItems(), {minWidth: 340})}>▾</button>
       </div>
     {/if}
+    <SiteSwitch />
   </div>
 
-  <SiteFocus />
+  <FilterBox />
 
   <div class="right">
     <button class="rules" class:paused onclick={() => run('setRulesPaused', {paused: !paused}).catch(() => {})}
@@ -43,10 +45,11 @@
 
 <style>
   header {
-    display: grid; grid-template-columns: 1fr minmax(200px, auto) 1fr; align-items: center; gap: 16px;
+    display: grid; grid-template-columns: 1fr minmax(240px, 460px) 1fr; align-items: center; gap: 16px;
     height: 52px; padding: 0 12px 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none;
   }
-  .left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand { margin-right: 4px; }
   .right { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
   .status { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px 0 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--raise); font-size: 12.5px; }

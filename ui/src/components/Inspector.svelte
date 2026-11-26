@@ -77,7 +77,6 @@
     <button class="more" aria-label="More" title="More" onclick={e => openMenu(e, [
       {label: 'Copy as cURL', run: () => copyCurl(rec.key)},
       {label: 'Copy URL', run: () => copyUrl(rec.key)},
-      ...(rec.groupHost ? [{label: 'Show only this site', sub: rec.groupHost, run: () => { st.focus = rec.groupHost; }}] : []),
     ], {minWidth: 200, alignRight: true})}>⋯</button>
   </div>
 

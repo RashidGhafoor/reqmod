@@ -23,7 +23,7 @@
     {label: 'New rule', hint: 'Rules', run: () => { st.editor = {rule: blankRule(), isNew: true, source: null}; }},
     {label: 'Go to Rules', hint: 'Page', run: () => { st.page = 'rules'; }},
     {label: 'Go to Traffic', hint: 'Page', run: () => { st.page = 'traffic'; }},
-    {label: 'Show all sites', hint: 'Filter', run: () => { st.focus = null; }},
+    {label: 'Follow the site I’m browsing', hint: 'Site', run: () => { st.followLatest = true; }},
     {label: 'Show only requests changed by rules', hint: 'Filter', run: () => { st.kind = 'modified'; }},
     {label: 'Show errors', hint: 'Filter', run: () => { st.kind = 'errors'; }},
     {label: 'Clear request list', hint: 'Ctrl L', run: () => run('clear')},

@@ -18,6 +18,7 @@
 
   const COLS = [['method', 'Method'], ['name', 'Name'], ['status', 'Status'], ['duration', 'Time']];
   const newestFirst = (a, b) => b.startedAt - a.startedAt;
+  // One site at a time; before any page has loaded there is no site yet
   const inFocus = r => !st.focus || r.groupHost === st.focus;
 
   const textPred = $derived.by(() => {
@@ -70,6 +71,13 @@
   const win = $derived(range(offsets, scrollTop, viewport, 12));
   const visible = $derived(items.slice(win[0], win[1]).map((it, i) => ({it, top: offsets[win[0] + i]})));
 
+  // the filter box in the top bar moves into the list with ArrowDown
+  $effect(() => {
+    const go = () => { scroller?.focus(); move(1); };
+    window.addEventListener('reqmod:list-focus', go);
+    return () => window.removeEventListener('reqmod:list-focus', go);
+  });
+
   function select(key) { st.selectedKey = key; st.editor = null; }
 
   function move(delta) {
@@ -101,17 +109,6 @@
 </script>
 
 <div class="bar">
-  <div class="srow">
-  <div class="search">
-    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m11 11 3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-    <input id="filter" placeholder="Filter by name, URL, status or method" bind:value={st.text} onkeydown={e => { if (e.key === 'Escape') { st.text = ''; e.currentTarget.blur(); } if (e.key === 'ArrowDown') { e.preventDefault(); scroller.focus(); move(1); } }} />
-    <kbd>/</kbd>
-  </div>
-  <button class="clear" onclick={() => call('clear').catch(e => toast(e.message, 'error'))} disabled={!R.list.length} title="Clear the request list (Ctrl+L)" aria-label="Clear request list">
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4 4.25l.6 8.4a1 1 0 0 0 1 .93h4.8a1 1 0 0 0 1-.93l.6-8.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    Clear
-  </button>
-  </div>
   <div class="chips">
     {#each FILTERS as [k, label]}
       <button class="chip" class:on={st.kind === k} class:modk={k === 'modified'} onclick={() => (st.kind = k)}>
@@ -119,6 +116,11 @@
       </button>
     {/each}
   </div>
+  <span class="sp"></span>
+  <button class="clear" onclick={() => call('clear').catch(e => toast(e.message, 'error'))} disabled={!R.list.length} title="Remove every request from the list (Ctrl+L). Rules are not affected.">
+    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4 4.25l.6 8.4a1 1 0 0 0 1 .93h4.8a1 1 0 0 0 1-.93l.6-8.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Clear list
+  </button>
 </div>
 
 <div class="cols" role="row">
@@ -188,13 +190,10 @@
 </div>
 
 <style>
-  .bar { padding: 9px 10px 8px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; flex: none; }
-  .srow { display: flex; gap: 6px; }
-  .search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px 0 10px; border-radius: 6px; background: var(--raise); border: 1px solid var(--line); color: var(--dim); }
-  .search:focus-within { border-color: var(--acc); }
-  .search input { flex: 1; border: 0; background: none; outline: none; min-width: 0; font-size: 12.5px; color: var(--txt); }
-  .clear { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--raise); color: var(--mut); font-size: 12px; flex: none; }
-  .clear:hover:not(:disabled) { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); flex: none; }
+  .sp { flex: 1; }
+  .clear { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 6px; border: 0; background: none; color: var(--mut); font-size: 11.5px; flex: none; white-space: nowrap; }
+  .clear:hover:not(:disabled) { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
   .clear:disabled { opacity: 0.45; cursor: default; }
   .chips { display: flex; gap: 2px; flex-wrap: wrap; }
   .chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 5px; border: 0; background: none; color: var(--mut); font-size: 11.5px; }

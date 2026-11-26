@@ -86,7 +86,6 @@ export function requestMenuItems(rec, {withCopy = true} = {}) {
     ];
     if (withCopy) {
         items.push({sep: true},
-            {label: 'Show only this site', sub: rec.groupHost || undefined, disabled: !rec.groupHost, run: () => { st.focus = rec.groupHost; }},
             {label: 'Copy as cURL', run: () => copyCurl(rec.key)},
             {label: 'Copy URL', run: () => copyUrl(rec.key)});
     }

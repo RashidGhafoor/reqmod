@@ -14,7 +14,8 @@ export const st = $state({
     settings: {urls: [], rulesPaused: false},
     rules: [],
     page: 'traffic',   // 'traffic' | 'rules'
-    focus: null,       // page host the list is focused on, or null = all sites
+    focus: null,       // the site (page host) the list shows; null until a page has loaded
+    followLatest: true, // switch to each new site automatically until the user picks one
     selectedKey: null,
     kind: 'all',
     text: '',
