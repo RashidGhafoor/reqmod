@@ -12,6 +12,7 @@ import {ProxyEngine, summary} from './proxy/engine.js';
 import {loadOrCreateCA} from './proxy/ca.js';
 import {prepareChromeHome} from './proxy/trust.js';
 import {createLogger} from './log.js';
+import {createSettings} from './settings.js';
 import {spawn} from 'node:child_process';
 import {createStore} from './store.js';
 import {createUiServer} from './uiserver.js';
@@ -45,6 +46,7 @@ if (await focusExisting()) process.exit(0);
 
 // ---- state -----------------------------------------------------------------
 const store = createStore(HOME);
+const settings = createSettings(HOME);
 const token = crypto.randomBytes(32).toString('hex');
 const ca = loadOrCreateCA(path.join(HOME, 'ca'));
 const log = createLogger(path.join(HOME, 'logs'), {echo: !!process.env.REQMOD_DEBUG});
@@ -58,10 +60,11 @@ let rulesTimer = null;
 
 const broadcast = obj => ui?.broadcast(obj);
 const sendRules = () => broadcast({t: 'rules', rules: store.rules()});
+const sendSettings = () => broadcast({t: 'settings', settings: settings.get()});
 const sendRulesSoon = () => { if (!rulesTimer) rulesTimer = setTimeout(() => { rulesTimer = null; sendRules(); }, 500); };
 
 // The proxy runs for the app's whole life; the Chrome window comes and goes.
-const engine = new ProxyEngine({store, ca, log});
+const engine = new ProxyEngine({store, ca, log, isPaused: () => settings.isPaused()});
 const proxyPort = await engine.start();
 log('proxy.start', {port: proxyPort});
 const chromeInfo = () => ({state: chromeState, site: engine.lastSite()});
@@ -158,7 +161,12 @@ const rpc = {
         sendRules();
         return store.rules().length;
     },
-    launch: () => launchBrowsing(),
+    launch: ({url} = {}) => launchBrowsing(url),
+    listUrls: () => settings.get().urls,
+    saveUrl({url}) { const saved = settings.saveUrl(url || {}); sendSettings(); return saved; },
+    deleteUrl({id}) { settings.deleteUrl(id); sendSettings(); },
+    currentPageUrl: () => engine.groups.get(engine.lastGroup)?.url ?? null,
+    setRulesPaused({paused}) { settings.setPaused(paused); log('rules.paused', {paused: !!paused}); sendSettings(); return !!paused; },
     closeChrome: () => stopBrowsing(),
     async newTab({url}) {
         if (!browsing) return launchBrowsing(url);
@@ -172,7 +180,6 @@ const rpc = {
         await launchBrowsing();
     },
     clear() { engine.clear(); },
-    setRecording({on}) { engine.setRecording(on); return !!on; },
     openLogs() { spawn('xdg-open', [log.dir], {stdio: 'ignore', detached: true}).on('error', () => {}).unref(); },
 };
 
@@ -188,6 +195,7 @@ ui = await createUiServer({
         records: engine.records().map(summary),
         groups: engine.groupList(),
         rules: store.rules(),
+        settings: settings.get(),
         chrome: chromeInfo(),
     }),
     onFocus: () => focusWindow(),

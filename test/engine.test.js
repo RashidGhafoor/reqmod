@@ -47,6 +47,7 @@ function handler(req, res) {
 }
 
 let httpSrv, httpsSrv, wss, store, ca, engine, proxyPort, httpPort, httpsPort;
+let paused = false;
 
 before(async () => {
     httpSrv = http.createServer(handler);
@@ -60,7 +61,7 @@ before(async () => {
 
     store = createStore(path.join(home, 'store'));
     ca = loadOrCreateCA(path.join(home, 'ca'));
-    engine = new ProxyEngine({store, ca, upstreamCA: siteCA.caCertPem, bypass: ['bypass.test'], resolve: {'bypass.test': '127.0.0.1'}, hideBrowserTraffic: false});
+    engine = new ProxyEngine({store, ca, upstreamCA: siteCA.caCertPem, bypass: ['bypass.test'], resolve: {'bypass.test': '127.0.0.1'}, hideBrowserTraffic: false, isPaused: () => paused});
     proxyPort = await engine.start();
 });
 
@@ -287,4 +288,27 @@ test('protected traffic is never modified by rules, even catch-all ones, but is 
     assert.match(rec.protected, /Cloudflare/);
     assert.deepEqual(rec.modifiedBy, []);
     store.remove('all');
+});
+
+test('pausing all rules: nothing applies, hits unchanged; lastHitAt recorded on hits; records carry groupHost', async () => {
+    rule('p1', {pathContains: '/api/job'}, {response: {status: 418}});
+    const r1 = await viaProxy(`https://localhost:${httpsPort}/api/job`);
+    assert.equal(r1.status, 418);
+    store.flush();
+    assert.ok(store.get('p1').lastHitAt > 0, 'lastHitAt set');
+    const hits = store.get('p1').hits;
+    paused = true;
+    const r2 = await viaProxy(`https://localhost:${httpsPort}/api/job`);
+    assert.equal(r2.status, 200, 'paused: rule not applied');
+    store.flush();
+    assert.equal(store.get('p1').hits, hits, 'paused: no hits counted');
+    paused = false;
+    store.remove('p1');
+
+    engine.clear();
+    await viaProxy(`https://localhost:${httpsPort}/page?gh`, {headers: {'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate'}});
+    await viaProxy(`https://localhost:${httpsPort}/api/job`, {headers: {'sec-fetch-dest': 'empty'}});
+    await settle();
+    const {summary} = await import('../src/server/proxy/engine.js');
+    assert.equal(summary(rec('/api/job')).groupHost, `localhost:${httpsPort}`);
 });

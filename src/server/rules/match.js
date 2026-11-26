@@ -12,20 +12,18 @@ function regex(src) {
 
 // What kind of request this is, for the "request type" condition.
 // Chrome tells us via Sec-Fetch-Dest; Accept is the fallback for plain HTTP.
-export const REQUEST_TYPES = ['page', 'api', 'script', 'style', 'media', 'other'];
+export const REQUEST_TYPES = ['page', 'api', 'asset'];
+const OLD_TYPES = {script: 'asset', style: 'asset', media: 'asset', other: 'asset'};
 export function requestType({dest, accept} = {}) {
     switch ((dest || '').toLowerCase()) {
     case 'document': case 'iframe': case 'frame': case 'embed': case 'object': return 'page';
     case 'empty': return 'api';
-    case 'script': case 'worker': case 'sharedworker': case 'serviceworker': return 'script';
-    case 'style': return 'style';
-    case 'image': case 'font': case 'video': case 'audio': case 'track': return 'media';
     case '': break;
-    default: return 'other';
+    default: return 'asset';
     }
     if (/text\/html/i.test(accept || '')) return 'page';
     if (/json|graphql/i.test(accept || '')) return 'api';
-    return 'other';
+    return 'asset';
 }
 
 // req: {method, url, postData?, dest?, accept?}
@@ -80,8 +78,11 @@ export function normalizeRule(rule) {
     for (const [k, v] of Object.entries(rule.match || {})) {
         const val = typeof v === 'string' ? v.trim() : v;
         if (val === '' || val == null || (Array.isArray(val) && !val.length)) continue;
-        match[k] = val;
+        match[k] = k === 'types' && Array.isArray(val)
+            ? REQUEST_TYPES.filter(t => val.some(v => (OLD_TYPES[v] || v) === t))
+            : val;
     }
+    if (Array.isArray(match.types) && !match.types.length) delete match.types;
     return {...rule, match};
 }
 

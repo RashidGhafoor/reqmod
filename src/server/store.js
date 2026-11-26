@@ -53,7 +53,7 @@ export function createStore(dir) {
             let changed = false;
             for (const id of ids) {
                 const r = rules.find(x => x.id === id);
-                if (r) { r.hits = (r.hits || 0) + 1; changed = true; }
+                if (r) { r.hits = (r.hits || 0) + 1; r.lastHitAt = Date.now(); changed = true; }
             }
             if (changed && !hitTimer) hitTimer = setTimeout(write, 2000);
         },

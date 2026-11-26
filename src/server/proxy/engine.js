@@ -88,7 +88,7 @@ function kindOf(dest, gql, mime) {
 }
 
 const SUMMARY_KEYS = ['key', 'group', 'method', 'url', 'host', 'path', 'name', 'kind', 'status', 'statusText',
-    'mime', 'size', 'startedAt', 'duration', 'error', 'modifiedBy', 'fromCache', 'protected'];
+    'mime', 'size', 'startedAt', 'duration', 'error', 'modifiedBy', 'fromCache', 'protected', 'groupHost'];
 export const summary = rec => Object.fromEntries(SUMMARY_KEYS.map(k => [k, rec[k]]));
 
 export class ProxyEngine extends EventEmitter {
@@ -96,9 +96,10 @@ export class ProxyEngine extends EventEmitter {
     // hideBrowserTraffic: don't list Chrome's own background requests (updates,
     // dictionaries, sync). Those are 'Sec-Fetch-Site: none' without being a
     // navigation; requests made by pages never are.
-    constructor({store, ca, bypass = DEFAULT_BYPASS, upstreamCA = null, resolve = {}, maxRecords = 5000, hideBrowserTraffic = true, log = noopLog}) {
+    constructor({store, ca, bypass = DEFAULT_BYPASS, upstreamCA = null, resolve = {}, maxRecords = 5000, hideBrowserTraffic = true, log = noopLog, isPaused = () => false}) {
         super();
         this.log = log;
+        this.isPaused = isPaused;
         this.hideBrowserTraffic = hideBrowserTraffic;
         this.store = store;
         this.ca = ca;
@@ -278,7 +279,7 @@ export class ProxyEngine extends EventEmitter {
         const internal = this.hideBrowserTraffic && isBrowserInternal(headerList, secure);
         const fromPage = !internal;
         const guard = protectedReason(url, {internal});
-        const rules = guard ? [] : matchingRules(this.store.rules(), {
+        const rules = guard || this.isPaused() ? [] : matchingRules(this.store.rules(), {
             method: req.method, url, postData: postText,
             dest: headerOf(headerList, 'sec-fetch-dest'), accept: headerOf(headerList, 'accept'),
         });
@@ -473,7 +474,7 @@ export class ProxyEngine extends EventEmitter {
         let name;
         try { name = gql ? (gql.count > 1 ? `${gql.operation} +${gql.count - 1}` : gql.operation) : describe({method: req.method, url, postData: postText}); } catch { name = url; }
         const rec = {
-            key: `p${++this.seq}`, group: this.lastGroup,
+            key: `p${++this.seq}`, group: this.lastGroup, groupHost: this.groups.get(this.lastGroup)?.host ?? null,
             method: req.method, url, host: u.host, path: u.pathname + u.search, name,
             kind: forcedKind || kindOf(dest, gql, null),
             status: null, statusText: '', mime: '', size: 0,

@@ -168,13 +168,11 @@ test('requestType classifies from Sec-Fetch-Dest, falling back to Accept', async
     assert.equal(requestType({dest: 'document'}), 'page');
     assert.equal(requestType({dest: 'iframe'}), 'page');
     assert.equal(requestType({dest: 'empty'}), 'api');
-    assert.equal(requestType({dest: 'script'}), 'script');
-    assert.equal(requestType({dest: 'style'}), 'style');
-    assert.equal(requestType({dest: 'image'}), 'media');
-    assert.equal(requestType({dest: 'font'}), 'media');
+    assert.equal(requestType({dest: 'script'}), 'asset');
+    assert.equal(requestType({dest: 'font'}), 'asset');
     assert.equal(requestType({accept: 'text/html,application/xhtml+xml'}), 'page');
     assert.equal(requestType({accept: 'application/json'}), 'api');
-    assert.equal(requestType({}), 'other');
+    assert.equal(requestType({}), 'asset');
 });
 
 test('types condition limits a rule to request types', () => {
@@ -200,4 +198,13 @@ test('protectedReason covers verification, anti-fraud and Chrome-internal traffi
     assert.equal(protectedReason('https://stage.upwork.com/api/graphql/v1'), null);
     assert.equal(protectedReason('https://www.google.com/search?q=recaptcha'), null);
     assert.equal(protectedReason('https://iesnare.com.evil.example/x'), null);
+});
+
+test('request types are page / api / asset; old types migrate to asset', async () => {
+    const {requestType, normalizeRule} = await import('../src/server/rules/match.js');
+    assert.equal(requestType({dest: 'script'}), 'asset');
+    assert.equal(requestType({dest: 'style'}), 'asset');
+    assert.equal(requestType({dest: 'image'}), 'asset');
+    assert.equal(requestType({}), 'asset', 'unknown requests count as assets');
+    assert.deepEqual(normalizeRule({match: {types: ['script', 'media', 'api', 'other']}}).match.types, ['api', 'asset']);
 });
