@@ -254,6 +254,23 @@ if (process.env.REQMOD_NO_WINDOW) {
     const cdp = await Cdp.connect(chrome.wsUrl);
     uiWindow = {chrome, cdp};
     chrome.proc.once('exit', shutdown);
+    maximizeWindow(cdp);
+}
+
+// --start-maximized isn't always honoured for --app windows; maximize explicitly
+async function maximizeWindow(cdp) {
+    for (let i = 0; i < 40; i++) {
+        try {
+            const {targetInfos} = await cdp.send('Target.getTargets');
+            const page = targetInfos.find(t => t.type === 'page');
+            if (page) {
+                const {windowId} = await cdp.send('Browser.getWindowForTarget', {targetId: page.targetId});
+                await cdp.send('Browser.setWindowBounds', {windowId, bounds: {windowState: 'maximized'}});
+                return;
+            }
+        } catch { /* window not ready yet */ }
+        await new Promise(r => setTimeout(r, 100));
+    }
 }
 
 // Chrome starts only when the user clicks Launch Chrome.
