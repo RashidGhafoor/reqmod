@@ -42,6 +42,7 @@
           {#if menuOpen}
             <div class="menu dialog" role="menu">
               <button role="menuitem" onclick={() => pick(() => run('closeChrome'))}>Close Chrome<span>Rules are kept</span></button>
+              <button role="menuitem" onclick={() => pick(() => run('openLogs'))}>Open logs<span>Proxy, Chrome and Cloudflare activity</span></button>
               <button role="menuitem" class="danger" onclick={() => pick(onReset)}>Reset profile…<span>Clears logins, cookies, cache</span></button>
             </div>
           {/if}

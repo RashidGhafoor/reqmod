@@ -13,6 +13,16 @@ import {graphqlInfo} from '../rules/graphql.js';
 import {matchingRules, needsRequestStage, needsResponseStage} from '../rules/match.js';
 import {applyRequest, applyResponse} from '../rules/apply.js';
 import {describe} from '../rules/presets.js';
+import {noopLog} from '../log.js';
+
+// Upstream TLS trusts Node's bundled roots plus the system store, which on this
+// machine includes company roots (e.g. Upwork Global Root CA) that Chrome trusts.
+function defaultCAs() {
+    const set = new Set(tls.rootCertificates);
+    try { for (const c of tls.getCACertificates('system')) set.add(c); } catch { /* older Node */ }
+    return [...set];
+}
+const CF_COOKIES = /^(__cf_bm|cf_clearance|_cfuvid|__cflb|cf_chl_[\w-]*)$/i;
 
 export const DEFAULT_BYPASS = [
     'challenges.cloudflare.com',
@@ -69,15 +79,16 @@ export class ProxyEngine extends EventEmitter {
     // hideBrowserTraffic: don't list Chrome's own background requests (updates,
     // dictionaries, sync). Those are 'Sec-Fetch-Site: none' without being a
     // navigation; requests made by pages never are.
-    constructor({store, ca, bypass = DEFAULT_BYPASS, upstreamCA = null, resolve = {}, maxRecords = 5000, hideBrowserTraffic = true}) {
+    constructor({store, ca, bypass = DEFAULT_BYPASS, upstreamCA = null, resolve = {}, maxRecords = 5000, hideBrowserTraffic = true, log = noopLog}) {
         super();
+        this.log = log;
         this.hideBrowserTraffic = hideBrowserTraffic;
         this.store = store;
         this.ca = ca;
         this.bypass = bypass.map(h => h.toLowerCase());
         this.resolveMap = resolve;
         this.maxRecords = maxRecords;
-        this.upstreamCA = upstreamCA ? [...tls.rootCertificates, upstreamCA] : undefined;
+        this.upstreamCA = upstreamCA ? [...defaultCAs(), upstreamCA] : defaultCAs();
         this.recs = new Map();
         this.groups = new Map();
         this.lastGroup = null;
@@ -173,14 +184,22 @@ export class ProxyEngine extends EventEmitter {
         const port = Number(portStr) || 443;
         socket.on('error', () => {});
         if (this._bypassed(hostname)) {
+            const t0 = Date.now();
+            let upBytes = 0, downBytes = 0;
+            this.log('tunnel.open', {host: hostname, port});
             const up = net.connect(port, this._resolve(hostname), () => {
                 socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
                 if (head?.length) up.write(head);
                 up.pipe(socket);
                 socket.pipe(up);
             });
-            up.on('error', () => socket.destroy());
-            socket.on('close', () => up.destroy());
+            socket.on('data', c => { upBytes += c.length; });
+            up.on('data', c => { downBytes += c.length; });
+            up.on('error', e => { this.log('tunnel.error', {host: hostname, error: e.code || e.message}); socket.destroy(); });
+            socket.on('close', () => {
+                up.destroy();
+                this.log('tunnel.close', {host: hostname, sent: upBytes, received: downBytes, ms: Date.now() - t0});
+            });
             return;
         }
         socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
@@ -192,7 +211,11 @@ export class ProxyEngine extends EventEmitter {
             ALPNProtocols: ['http/1.1'],
         });
         tlsSock.reqmodTarget = {hostname, port};
-        tlsSock.on('error', () => socket.destroy());
+        tlsSock.on('error', e => {
+            // e.g. "alert unknown ca": Chrome did not trust ReqMod's certificate
+            this.log('tls.client_error', {host: hostname, error: e.code || e.message});
+            socket.destroy();
+        });
         this.mitm.emit('connection', tlsSock);
     }
 
@@ -275,6 +298,7 @@ export class ProxyEngine extends EventEmitter {
 
         upReq.on('error', e => {
             finished = true;
+            this.log('upstream.error', {method: req.method, url: shortUrl(url), error: e.code || e.message});
             if (rec) { rec.error = e.code || e.message; rec.duration = Date.now() - rec.startedAt; this._touch(rec); }
             if (!res.headersSent) res.writeHead(502, {'content-type': 'text/plain'}).end(`ReqMod could not reach ${hostname}: ${e.message}`);
             else res.destroy();
@@ -292,6 +316,7 @@ export class ProxyEngine extends EventEmitter {
                 if (rec.kind === 'other') rec.kind = kindOf(null, false, mime);
                 this._touch(rec);
             }
+            this._cloudflareSignals(url, up, upHeaders, fromPage);
             const resRules = up.statusCode >= 200 && up.statusCode !== 304 ? rules.filter(needsResponseStage) : [];
             try {
                 if (resRules.length) await this._respondModified(up, res, upHeaders, encoding, resRules, rec);
@@ -305,6 +330,22 @@ export class ProxyEngine extends EventEmitter {
         });
 
         upReq.end(body);
+    }
+
+    // Logs what Cloudflare tells us about this browser: challenges, blocks, and
+    // its bot-management cookies being (re)set. This is what to read when
+    // human verification starts failing.
+    _cloudflareSignals(url, up, upHeaders, fromPage) {
+        const server = (headerOf(upHeaders, 'server') || '').toLowerCase();
+        if (server !== 'cloudflare' || !fromPage) return;
+        const mitigated = headerOf(upHeaders, 'cf-mitigated');
+        const cookies = upHeaders.filter(([k]) => k.toLowerCase() === 'set-cookie')
+            .map(([, v]) => v.split('=')[0].trim()).filter(n => CF_COOKIES.test(n));
+        if (!mitigated && !cookies.length && ![403, 429, 503].includes(up.statusCode)) return;
+        this.log('cloudflare', {
+            url: shortUrl(url), status: up.statusCode, mitigated: mitigated || undefined,
+            ray: headerOf(upHeaders, 'cf-ray'), setCookies: cookies.length ? cookies : undefined,
+        });
     }
 
     async _respondStream(up, res, upHeaders, encoding, rec) {
@@ -480,6 +521,10 @@ function readAll(stream) {
 function splitHostPort(s) {
     const m = /^\[([^\]]+)\]:(\d+)$/.exec(s) || /^([^:]+):(\d+)$/.exec(s);
     return m ? [m[1], m[2]] : [s, '443'];
+}
+
+function shortUrl(url) {
+    try { const u = new URL(url); return u.origin + u.pathname; } catch { return url; }
 }
 
 function isBrowserInternal(headerList, secure) {

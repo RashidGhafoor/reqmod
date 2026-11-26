@@ -18,6 +18,7 @@
       : {label: 'Launch Chrome', hint: 'Chrome', run: () => run('launch')},
     {label: 'Reset Chrome profile…', hint: 'Chrome', run: onReset},
     {label: 'Clear request list', hint: 'Ctrl L', run: () => run('clear')},
+    {label: 'Open logs folder', hint: 'Diagnostics', run: () => run('openLogs')},
     {label: st.recording ? 'Pause recording' : 'Resume recording', hint: 'Network', run: () => { st.recording = !st.recording; run('setRecording', {on: st.recording}); }},
     {label: 'New rule', hint: 'Rules', run: () => { st.editor = {rule: blankRule(), isNew: true, source: null}; }},
     {label: 'Manage rules', hint: 'Rules', run: () => { st.manager = true; }},

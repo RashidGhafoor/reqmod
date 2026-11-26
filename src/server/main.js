@@ -10,6 +10,9 @@ import {launchChrome, resetProfile, openInProfile} from './chrome.js';
 import {Cdp} from './cdp.js';
 import {ProxyEngine, summary} from './proxy/engine.js';
 import {loadOrCreateCA} from './proxy/ca.js';
+import {prepareChromeHome} from './proxy/trust.js';
+import {createLogger} from './log.js';
+import {spawn} from 'node:child_process';
 import {createStore} from './store.js';
 import {createUiServer} from './uiserver.js';
 import {makePreset} from './rules/presets.js';
@@ -44,6 +47,9 @@ if (await focusExisting()) process.exit(0);
 const store = createStore(HOME);
 const token = crypto.randomBytes(32).toString('hex');
 const ca = loadOrCreateCA(path.join(HOME, 'ca'));
+const log = createLogger(path.join(HOME, 'logs'), {echo: !!process.env.REQMOD_DEBUG});
+const CHROME_HOME = path.join(HOME, 'chrome-home');
+log('app.start', {pid: process.pid, node: process.version});
 let browsing = null;            // {chrome}
 let chromeState = 'stopped';    // 'stopped' | 'starting' | 'running'
 let uiWindow = null;            // {chrome, cdp}
@@ -55,8 +61,9 @@ const sendRules = () => broadcast({t: 'rules', rules: store.rules()});
 const sendRulesSoon = () => { if (!rulesTimer) rulesTimer = setTimeout(() => { rulesTimer = null; sendRules(); }, 500); };
 
 // The proxy runs for the app's whole life; the Chrome window comes and goes.
-const engine = new ProxyEngine({store, ca});
+const engine = new ProxyEngine({store, ca, log});
 const proxyPort = await engine.start();
+log('proxy.start', {port: proxyPort});
 const chromeInfo = () => ({state: chromeState, site: engine.lastSite()});
 const setChrome = state => { chromeState = state; broadcast({t: 'chrome', chrome: chromeInfo()}); };
 engine.on('reqs', recs => broadcast({t: 'reqs', recs}));
@@ -69,27 +76,33 @@ async function launchBrowsing(url) {
     if (browsing || chromeState === 'starting') return;
     setChrome('starting');
     try {
+        const env = prepareChromeHome(CHROME_HOME, path.join(HOME, 'ca', 'ca.pem'));
         const chrome = await launchChrome({
             profileDir: PROFILE,
             debug: false,
+            env,
+            stderrFile: path.join(log.dir, 'chrome.log'),
             headless: !!process.env.REQMOD_HEADLESS,
             args: [
                 `--proxy-server=http://127.0.0.1:${proxyPort}`,
                 '--proxy-bypass-list=<-loopback>',      // capture localhost dev servers too
-                `--ignore-certificate-errors-spki-list=${ca.spki}`,
                 '--class=reqmod-browser',
                 '--window-size=1400,900',
                 ...(url ? [url] : []),
             ],
         });
-        browsing = {chrome};
-        chrome.proc.once('exit', () => {
+        const t0 = Date.now();
+        browsing = {chrome, env};
+        log('chrome.launch', {pid: chrome.proc.pid, proxyPort});
+        chrome.proc.once('exit', (code, signal) => {
+            log('chrome.exit', {code, signal, uptimeSec: Math.round((Date.now() - t0) / 1000)});
             if (browsing?.chrome === chrome) browsing = null;
             setChrome('stopped');
         });
         setChrome('running');
     } catch (e) {
         browsing = null;
+        log('chrome.launch_failed', {error: e.message});
         setChrome('stopped');
         broadcast({t: 'toast', kind: 'error', text: e.message});
     }
@@ -149,16 +162,18 @@ const rpc = {
     closeChrome: () => stopBrowsing(),
     async newTab({url}) {
         if (!browsing) return launchBrowsing(url);
-        openInProfile(PROFILE, url || 'about:blank');
+        openInProfile(PROFILE, url || 'about:blank', browsing.env);
     },
     async reset() {
         await stopBrowsing();
         resetProfile(PROFILE);
+        log('profile.reset');
         broadcast({t: 'toast', kind: 'ok', text: 'Profile reset. Starting a clean Chrome…'});
         await launchBrowsing();
     },
     clear() { engine.clear(); },
     setRecording({on}) { engine.setRecording(on); return !!on; },
+    openLogs() { spawn('xdg-open', [log.dir], {stdio: 'ignore', detached: true}).on('error', () => {}).unref(); },
 };
 
 ui = await createUiServer({

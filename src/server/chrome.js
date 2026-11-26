@@ -16,13 +16,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // already open in another Chrome, which then just opens a window there).
 // debug=false launches a plain Chrome (no DevTools port): used for the browsing
 // Chrome, whose traffic goes through ReqMod's proxy instead.
-export async function launchChrome({profileDir, args = [], headless = false, debug = true, binary = process.env.REQMOD_CHROME || 'google-chrome', timeoutMs = 15000}) {
+// env: extra environment (e.g. HOME for a private certificate store);
+// stderrFile: append Chrome's own log output there.
+export async function launchChrome({profileDir, args = [], headless = false, debug = true, env = null, stderrFile = null, binary = process.env.REQMOD_CHROME || 'google-chrome', timeoutMs = 15000}) {
     fs.mkdirSync(profileDir, {recursive: true});
     const portFile = path.join(profileDir, 'DevToolsActivePort');
     fs.rmSync(portFile, {force: true});
 
     const argv = [`--user-data-dir=${profileDir}`, ...(debug ? ['--remote-debugging-port=0'] : []), ...BASE_ARGS, ...(headless ? ['--headless=new'] : []), ...args];
-    const proc = spawn(binary, argv, {stdio: 'ignore'});
+    let errFd = 'ignore';
+    if (stderrFile) { try { errFd = fs.openSync(stderrFile, 'a'); } catch { errFd = 'ignore'; } }
+    const proc = spawn(binary, argv, {stdio: ['ignore', 'ignore', errFd], env: env ? {...process.env, ...env} : process.env});
+    if (typeof errFd === 'number') fs.closeSync(errFd);
     let exited = false;
     let spawnError = null;
     proc.once('exit', () => { exited = true; });
@@ -69,6 +74,6 @@ export function resetProfile(profileDir) {
 }
 
 // Opens a URL as a new tab in the Chrome already running on this profile
-export function openInProfile(profileDir, url, binary = process.env.REQMOD_CHROME || 'google-chrome') {
-    spawn(binary, [`--user-data-dir=${profileDir}`, url], {stdio: 'ignore'}).on('error', () => {});
+export function openInProfile(profileDir, url, env = null, binary = process.env.REQMOD_CHROME || 'google-chrome') {
+    spawn(binary, [`--user-data-dir=${profileDir}`, url], {stdio: 'ignore', env: env ? {...process.env, ...env} : process.env}).on('error', () => {});
 }

@@ -14,6 +14,7 @@ import {Cdp} from '../src/server/cdp.js';
 import {ProxyEngine} from '../src/server/proxy/engine.js';
 import {loadOrCreateCA} from '../src/server/proxy/ca.js';
 import {createStore} from '../src/server/store.js';
+import {prepareChromeHome} from '../src/server/proxy/trust.js';
 
 const PAGE = `<!doctype html><title>loading</title><script>
 (async () => {
@@ -53,9 +54,11 @@ before(async () => {
     const ca = loadOrCreateCA(path.join(home, 'ca'));
     engine = new ProxyEngine({store, ca, upstreamCA: siteCA.caCertPem});
     const port = await engine.start();
+    // Trust via a private NSS store (no --ignore-certificate-errors-spki-list flag)
+    const env = prepareChromeHome(path.join(home, 'chrome-home'), path.join(home, 'ca', 'ca.pem'), {realHome: home});
     chrome = await launchChrome({
-        profileDir: path.join(home, 'profile'), headless: true,
-        args: [`--proxy-server=http://127.0.0.1:${port}`, '--proxy-bypass-list=<-loopback>', `--ignore-certificate-errors-spki-list=${ca.spki}`],
+        profileDir: path.join(home, 'profile'), headless: true, env,
+        args: [`--proxy-server=http://127.0.0.1:${port}`, '--proxy-bypass-list=<-loopback>'],
     });
     cdp = await Cdp.connect(chrome.wsUrl);
 });
@@ -74,7 +77,7 @@ async function runPage(url) {
     throw new Error('page never finished');
 }
 
-for (const [label, baseOf] of [['HTTP', () => httpBase], ['HTTPS (ReqMod CA trusted via SPKI flag)', () => httpsBase]]) {
+for (const [label, baseOf] of [['HTTP', () => httpBase], ['HTTPS (ReqMod CA trusted via private NSS store)', () => httpsBase]]) {
     test(`${label}: rules change matched responses through the proxy, others untouched`, async () => {
         const out = await runPage(baseOf() + '/');
         assert.deepEqual(JSON.parse(out.job.body), {job: {title: 'live', budget: 99999}});
