@@ -1,0 +1,484 @@
+// ReqMod's interception engine: a local HTTP(S) proxy that the launched Chrome
+// is pointed at (--proxy-server). Nothing is attached to the browser, so pages
+// see a completely normal Chrome. HTTPS is decrypted with ReqMod's own CA, which
+// only that Chrome trusts. Human-verification hosts are tunnelled untouched.
+import {EventEmitter} from 'node:events';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+import tls from 'node:tls';
+import zlib from 'node:zlib';
+
+import {graphqlInfo} from '../rules/graphql.js';
+import {matchingRules, needsRequestStage, needsResponseStage} from '../rules/match.js';
+import {applyRequest, applyResponse} from '../rules/apply.js';
+import {describe} from '../rules/presets.js';
+
+export const DEFAULT_BYPASS = [
+    'challenges.cloudflare.com',
+    'hcaptcha.com', '*.hcaptcha.com',
+    'recaptcha.net', '*.recaptcha.net',
+    'arkoselabs.com', '*.arkoselabs.com',
+    'funcaptcha.com', '*.funcaptcha.com',
+];
+
+const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'proxy-authorization', 'proxy-authenticate', 'te', 'trailer', 'upgrade']);
+const TEXTUAL = /json|text|javascript|ecmascript|xml|html|css|svg|x-www-form-urlencoded|graphql/i;
+const FLUSH_MS = 100;
+const MAX_BODY = 10 * 1024 * 1024;     // per response kept for the inspector
+const BODY_BUDGET = 256 * 1024 * 1024; // all stored bodies together
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pairs = raw => { const out = []; for (let i = 0; i < raw.length; i += 2) out.push([raw[i], raw[i + 1]]); return out; };
+const flat = list => list.flatMap(([k, v]) => [k, v]);
+const toObj = list => { const o = {}; for (const [k, v] of list) o[k] = o[k] === undefined ? v : `${o[k]}, ${v}`; return o; };
+const hasHeader = (list, name) => list.some(([k]) => k.toLowerCase() === name);
+const headerOf = (list, name) => list.find(([k]) => k.toLowerCase() === name)?.[1];
+
+function decode(buf, encoding) {
+    switch ((encoding || '').trim().toLowerCase()) {
+    case 'gzip': case 'x-gzip': return zlib.gunzipSync(buf);
+    case 'deflate': try { return zlib.inflateSync(buf); } catch { return zlib.inflateRawSync(buf); }
+    case 'br': return zlib.brotliDecompressSync(buf);
+    case 'zstd': return zlib.zstdDecompressSync(buf);
+    default: return buf;
+    }
+}
+
+function kindOf(dest, gql, mime) {
+    if (gql) return 'graphql';
+    switch (dest) {
+    case 'document': return 'doc';
+    case 'empty': return 'api';
+    case 'script': case 'worker': case 'sharedworker': case 'serviceworker': return 'js';
+    case 'style': return 'css';
+    case 'image': case 'font': case 'video': case 'audio': case 'track': return 'media';
+    case 'websocket': return 'ws';
+    default:
+        if (/json/i.test(mime || '')) return 'api';
+        return 'other';
+    }
+}
+
+const SUMMARY_KEYS = ['key', 'group', 'method', 'url', 'host', 'path', 'name', 'kind', 'status', 'statusText',
+    'mime', 'size', 'startedAt', 'duration', 'error', 'modifiedBy', 'fromCache'];
+export const summary = rec => Object.fromEntries(SUMMARY_KEYS.map(k => [k, rec[k]]));
+
+export class ProxyEngine extends EventEmitter {
+    // resolve: {hostname: ip} overrides (tests); upstreamCA: extra CA to trust upstream (tests)
+    constructor({store, ca, bypass = DEFAULT_BYPASS, upstreamCA = null, resolve = {}, maxRecords = 5000}) {
+        super();
+        this.store = store;
+        this.ca = ca;
+        this.bypass = bypass.map(h => h.toLowerCase());
+        this.resolveMap = resolve;
+        this.maxRecords = maxRecords;
+        this.upstreamCA = upstreamCA ? [...tls.rootCertificates, upstreamCA] : undefined;
+        this.recs = new Map();
+        this.groups = new Map();
+        this.lastGroup = null;
+        this.groupSeq = 0;
+        this.seq = 0;
+        this.recording = true;
+        this.dirty = new Set();
+        this.flushTimer = null;
+        this.bodyBytes = 0;
+        this.sockets = new Set();
+        this.contexts = new Map();
+        this.agents = {
+            http: new http.Agent({keepAlive: true, maxSockets: 64}),
+            https: new https.Agent({keepAlive: true, maxSockets: 64}),
+        };
+    }
+
+    // ---- lifecycle --------------------------------------------------------
+
+    async start(port = 0) {
+        const track = s => { this.sockets.add(s); s.on('close', () => this.sockets.delete(s)); };
+        this.server = http.createServer((req, res) => this._handle(req, res, null));
+        this.server.on('connect', (req, socket, head) => this._onConnect(req, socket, head));
+        this.server.on('upgrade', (req, socket, head) => this._onUpgrade(req, socket, head, null));
+        this.server.on('connection', track);
+        this.server.on('clientError', (_e, socket) => socket.destroy());
+        // Decrypted HTTPS requests are fed into this (non-listening) server
+        this.mitm = http.createServer((req, res) => this._handle(req, res, req.socket.reqmodTarget));
+        this.mitm.on('upgrade', (req, socket, head) => this._onUpgrade(req, socket, head, socket.reqmodTarget));
+        this.mitm.on('clientError', (_e, socket) => socket.destroy());
+        await new Promise((resolve, reject) => {
+            this.server.once('error', reject);
+            this.server.listen(port, '127.0.0.1', resolve);
+        });
+        this.port = this.server.address().port;
+        return this.port;
+    }
+
+    stop() {
+        clearTimeout(this.flushTimer);
+        this.server?.close();
+        for (const s of this.sockets) s.destroy();
+        this.agents.http.destroy();
+        this.agents.https.destroy();
+    }
+
+    // ---- public API (same shape the UI already uses) ------------------------
+
+    records() { return [...this.recs.values()]; }
+    groupList() { return [...this.groups.values()]; }
+    setRecording(on) { this.recording = !!on; }
+    lastSite() { return this.groups.get(this.lastGroup)?.host ?? null; }
+
+    clear() {
+        this.recs.clear();
+        this.groups.clear();
+        this.lastGroup = null;
+        this.dirty.clear();
+        this.bodyBytes = 0;
+        this.emit('cleared');
+    }
+
+    detail(key) {
+        const r = this.recs.get(key);
+        return r && {...summary(r), reqHeaders: r.reqHeaders, resHeaders: r.resHeaders, hasPostData: !!r.reqBody?.length};
+    }
+
+    async getBody(key) {
+        const r = this.recs.get(key);
+        if (!r) throw new Error('Request no longer in the list');
+        const out = {body: null, base64: false, original: r.original ?? null, postData: null, truncated: !!r.truncated};
+        if (r.reqBody?.length) out.postData = r.reqBody.toString('utf8');
+        if (r.resBody) {
+            let buf = r.resBody;
+            if (r.resEncoding) { try { buf = decode(buf, r.resEncoding); } catch { /* show raw */ } }
+            if (TEXTUAL.test(r.mime || '') || (!r.mime && isProbablyText(buf))) out.body = buf.toString('utf8');
+            else { out.body = buf.toString('base64'); out.base64 = true; }
+        }
+        return out;
+    }
+
+    // ---- CONNECT / TLS ----------------------------------------------------
+
+    _bypassed(host) {
+        host = host.toLowerCase();
+        return this.bypass.some(b => (b.startsWith('*.') ? host.endsWith(b.slice(1)) : host === b));
+    }
+
+    _resolve(host) { return this.resolveMap[host] || host; }
+
+    _onConnect(req, socket, head) {
+        const [hostname, portStr] = splitHostPort(req.url);
+        const port = Number(portStr) || 443;
+        socket.on('error', () => {});
+        if (this._bypassed(hostname)) {
+            const up = net.connect(port, this._resolve(hostname), () => {
+                socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+                if (head?.length) up.write(head);
+                up.pipe(socket);
+                socket.pipe(up);
+            });
+            up.on('error', () => socket.destroy());
+            socket.on('close', () => up.destroy());
+            return;
+        }
+        socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        if (head?.length) socket.unshift(head);
+        const tlsSock = new tls.TLSSocket(socket, {
+            isServer: true,
+            secureContext: this._context(hostname),
+            SNICallback: (name, cb) => { try { cb(null, this._context(name)); } catch (e) { cb(e); } },
+            ALPNProtocols: ['http/1.1'],
+        });
+        tlsSock.reqmodTarget = {hostname, port};
+        tlsSock.on('error', () => socket.destroy());
+        this.mitm.emit('connection', tlsSock);
+    }
+
+    _context(host) {
+        if (!this.contexts.has(host)) {
+            if (this.contexts.size > 2000) this.contexts.delete(this.contexts.keys().next().value);
+            this.contexts.set(host, tls.createSecureContext(this.ca.certFor(host)));
+        }
+        return this.contexts.get(host);
+    }
+
+    // ---- HTTP requests ----------------------------------------------------
+
+    async _handle(req, res, target) {
+        const secure = !!target;
+        let url, hostname, port;
+        try {
+            if (secure) {
+                hostname = target.hostname;
+                port = target.port;
+                // The CONNECT target is authoritative; the Host header can't redirect us
+                const h = hostname.includes(':') ? `[${hostname}]` : hostname;
+                url = `https://${port === 443 ? h : `${h}:${port}`}${req.url}`;
+            } else {
+                const u = new URL(req.url);
+                if (u.protocol !== 'http:') throw new Error('bad url');
+                url = u.href;
+                hostname = u.hostname;
+                port = Number(u.port) || 80;
+            }
+        } catch {
+            res.writeHead(400, {'content-type': 'text/plain'}).end('ReqMod proxy: bad request');
+            return;
+        }
+        const u = new URL(url);
+        const pathAndQuery = u.pathname + u.search;
+
+        const reqBody = await readAll(req).catch(() => null);
+        if (reqBody === null) return;
+        const postText = reqBody.length && reqBody.length < 4 * 1024 * 1024 ? reqBody.toString('utf8') : undefined;
+        let headerList = pairs(req.rawHeaders).filter(([k]) => !HOP_BY_HOP.has(k.toLowerCase()));
+
+        const rules = matchingRules(this.store.rules(), {method: req.method, url, postData: postText});
+        const rec = this.recording ? this._newRecord(req, url, u, headerList, reqBody, postText) : null;
+
+        // Request stage
+        const reqRules = rules.filter(needsRequestStage);
+        let body = reqBody;
+        if (reqRules.length) {
+            const a = applyRequest(reqRules, {headers: toObj(headerList)});
+            if (a.delayMs) await sleep(a.delayMs);
+            this._applied(rec, a.applied);
+            if (a.block) {
+                if (rec) { rec.error = 'Blocked by rule'; rec.duration = Date.now() - rec.startedAt; this._touch(rec); }
+                req.socket.destroy();
+                return;
+            }
+            if (a.headers) headerList = Object.entries(a.headers).map(([k, v]) => [k, String(v)]);
+            if (a.postData !== undefined) body = Buffer.from(a.postData, 'utf8');
+        }
+        if (body !== reqBody || hasHeader(headerList, 'content-length')) {
+            headerList = headerList.filter(([k]) => !['content-length', 'transfer-encoding'].includes(k.toLowerCase()));
+            if (body.length || !['GET', 'HEAD'].includes(req.method)) headerList.push(['Content-Length', String(body.length)]);
+        }
+
+        const mod = secure ? https : http;
+        const upReq = mod.request({
+            host: this._resolve(hostname),
+            port,
+            method: req.method,
+            path: pathAndQuery,
+            headers: flat(headerList),
+            setHost: false,
+            agent: this.agents[secure ? 'https' : 'http'],
+            ...(secure ? {servername: net.isIP(hostname) ? undefined : hostname, ca: this.upstreamCA} : {}),
+        });
+        let finished = false;
+        req.on('close', () => { if (!finished) upReq.destroy(); });
+
+        upReq.on('error', e => {
+            finished = true;
+            if (rec) { rec.error = e.code || e.message; rec.duration = Date.now() - rec.startedAt; this._touch(rec); }
+            if (!res.headersSent) res.writeHead(502, {'content-type': 'text/plain'}).end(`ReqMod could not reach ${hostname}: ${e.message}`);
+            else res.destroy();
+        });
+
+        upReq.on('response', async up => {
+            const upHeaders = pairs(up.rawHeaders);
+            const mime = (headerOf(upHeaders, 'content-type') || '').split(';')[0].trim();
+            const encoding = headerOf(upHeaders, 'content-encoding');
+            if (rec) {
+                rec.status = up.statusCode;
+                rec.statusText = up.statusMessage || '';
+                rec.mime = mime;
+                rec.resHeaders = toObj(upHeaders);
+                if (rec.kind === 'other') rec.kind = kindOf(null, false, mime);
+                this._touch(rec);
+            }
+            const resRules = up.statusCode >= 200 && up.statusCode !== 304 ? rules.filter(needsResponseStage) : [];
+            try {
+                if (resRules.length) await this._respondModified(up, res, upHeaders, encoding, resRules, rec);
+                else await this._respondStream(up, res, upHeaders, encoding, rec);
+            } catch {
+                if (!res.headersSent) res.writeHead(502).end(); else res.destroy();
+            } finally {
+                finished = true;
+                if (rec) { rec.duration = Date.now() - rec.startedAt; this._touch(rec); }
+            }
+        });
+
+        upReq.end(body);
+    }
+
+    async _respondStream(up, res, upHeaders, encoding, rec) {
+        res.writeHead(up.statusCode, up.statusMessage, flat(upHeaders.filter(([k]) => !HOP_BY_HOP.has(k.toLowerCase()))));
+        const chunks = [];
+        let size = 0;
+        let truncated = false;
+        up.on('data', c => {
+            size += c.length;
+            if (!rec) return;
+            if (size <= MAX_BODY) chunks.push(c); else truncated = true;
+        });
+        up.pipe(res);
+        await new Promise(resolve => { up.on('end', resolve); up.on('error', resolve); res.on('close', resolve); });
+        if (rec) {
+            rec.size = size;
+            if (chunks.length) this._storeBody(rec, Buffer.concat(chunks), encoding);
+            rec.truncated = truncated;
+        }
+    }
+
+    async _respondModified(up, res, upHeaders, encoding, resRules, rec) {
+        const raw = await readAll(up);
+        const needsBody = resRules.some(r => r.actions.response.body);
+        let text = '';
+        if (needsBody) {
+            try { text = decode(raw, encoding).toString('utf8'); } catch { text = ''; }
+        }
+        const out = applyResponse(resRules, {status: up.statusCode, headers: upHeaders.map(([name, value]) => ({name, value})), body: text});
+        if (!out.applied.length) {
+            // e.g. a patch rule on a non-JSON body: pass the original through
+            res.writeHead(up.statusCode, up.statusMessage, flat(upHeaders.filter(([k]) => !HOP_BY_HOP.has(k.toLowerCase()))));
+            res.end(raw);
+            if (rec) { rec.size = raw.length; this._storeBody(rec, raw, encoding); }
+            return;
+        }
+        this._applied(rec, out.applied);
+        const bodyChanged = needsBody && out.body !== text;
+        const payload = bodyChanged ? Buffer.from(out.body, 'utf8') : raw;
+        let headers = out.headers.map(h => [h.name, h.value]).filter(([k]) => !HOP_BY_HOP.has(k.toLowerCase()));
+        headers = headers.filter(([k]) => !['content-length', 'transfer-encoding'].includes(k.toLowerCase())
+            && !(bodyChanged && k.toLowerCase() === 'content-encoding'));
+        headers.push(['Content-Length', String(payload.length)]);
+        res.writeHead(out.status, out.status === up.statusCode ? up.statusMessage : undefined, flat(headers));
+        res.end(payload);
+        if (rec) {
+            if (out.status !== rec.status) rec.status = out.status;
+            rec.resHeaders = toObj(headers);
+            rec.size = payload.length;
+            this._storeBody(rec, payload, bodyChanged ? null : encoding);
+            if (bodyChanged) rec.original = text;
+        }
+    }
+
+    // ---- WebSockets -------------------------------------------------------
+
+    _onUpgrade(req, socket, head, target) {
+        let hostname, port, secure, path;
+        if (target) {
+            ({hostname, port} = target);
+            secure = true;
+            path = req.url;
+        } else {
+            try {
+                const u = new URL(req.url);
+                hostname = u.hostname; port = Number(u.port) || 80; secure = false; path = u.pathname + u.search;
+            } catch { socket.destroy(); return; }
+        }
+        socket.on('error', () => {});
+        const defPort = secure ? 443 : 80;
+        const url = `${secure ? 'wss' : 'ws'}://${port === defPort ? hostname : `${hostname}:${port}`}${path}`;
+        const rec = this.recording ? this._newRecord(req, url, new URL(url), pairs(req.rawHeaders), Buffer.alloc(0), undefined, 'ws') : null;
+        const onUp = () => {
+            const lines = [`${req.method} ${path} HTTP/1.1`, ...pairs(req.rawHeaders).map(([k, v]) => `${k}: ${v}`), '', ''];
+            up.write(lines.join('\r\n'));
+            if (head?.length) up.write(head);
+            up.pipe(socket);
+            socket.pipe(up);
+            if (rec) { rec.status = 101; rec.statusText = 'Switching Protocols'; rec.duration = Date.now() - rec.startedAt; this._touch(rec); }
+        };
+        const up = secure
+            ? tls.connect({host: this._resolve(hostname), port, servername: net.isIP(hostname) ? undefined : hostname, ca: this.upstreamCA, ALPNProtocols: ['http/1.1']}, onUp)
+            : net.connect(port, this._resolve(hostname), onUp);
+        up.on('error', e => {
+            if (rec) { rec.error = e.code || e.message; this._touch(rec); }
+            socket.destroy();
+        });
+        socket.on('close', () => up.destroy());
+    }
+
+    // ---- records ----------------------------------------------------------
+
+    _newRecord(req, url, u, headerList, reqBody, postText, forcedKind) {
+        const dest = (headerOf(headerList, 'sec-fetch-dest') || '').toLowerCase();
+        const gql = graphqlInfo(req.method, url, postText);
+        if (dest === 'document') {
+            const g = {id: ++this.groupSeq, url, host: u.host, at: Date.now()};
+            this.groups.set(g.id, g);
+            this.lastGroup = g.id;
+            this.emit('group', g);
+        }
+        let name;
+        try { name = gql ? (gql.count > 1 ? `${gql.operation} +${gql.count - 1}` : gql.operation) : describe({method: req.method, url, postData: postText}); } catch { name = url; }
+        const rec = {
+            key: `p${++this.seq}`, group: this.lastGroup,
+            method: req.method, url, host: u.host, path: u.pathname + u.search, name,
+            kind: forcedKind || kindOf(dest, gql, null),
+            status: null, statusText: '', mime: '', size: 0,
+            startedAt: Date.now(), duration: null, error: null, modifiedBy: [], fromCache: false,
+            reqHeaders: toObj(headerList), resHeaders: null, reqBody: reqBody?.length ? reqBody : null,
+        };
+        this.recs.set(rec.key, rec);
+        while (this.recs.size > this.maxRecords) {
+            const oldest = this.recs.values().next().value;
+            this._dropBody(oldest);
+            this.recs.delete(oldest.key);
+            this.dirty.delete(oldest.key);
+            this.emit('evicted', oldest.key);
+        }
+        this._touch(rec);
+        return rec;
+    }
+
+    _applied(rec, ids) {
+        if (!ids?.length) return;
+        this.store.bumpHits(ids);
+        this.emit('rules-hit', ids);
+        if (rec) { rec.modifiedBy = [...new Set([...rec.modifiedBy, ...ids])]; this._touch(rec); }
+    }
+
+    _storeBody(rec, buf, encoding) {
+        this._dropBody(rec);
+        rec.resBody = buf;
+        rec.resEncoding = encoding || null;
+        this.bodyBytes += buf.length;
+        // Over budget: forget the oldest bodies (the list entries stay)
+        if (this.bodyBytes > BODY_BUDGET) {
+            for (const r of this.recs.values()) {
+                if (this.bodyBytes <= BODY_BUDGET * 0.8) break;
+                if (r !== rec) this._dropBody(r);
+            }
+        }
+    }
+
+    _dropBody(rec) {
+        if (rec?.resBody) { this.bodyBytes -= rec.resBody.length; rec.resBody = null; }
+    }
+
+    _touch(rec) {
+        if (!this.recs.has(rec.key)) return;
+        this.dirty.add(rec.key);
+        if (!this.flushTimer) {
+            this.flushTimer = setTimeout(() => {
+                this.flushTimer = null;
+                const recs = [...this.dirty].map(k => this.recs.get(k)).filter(Boolean).map(summary);
+                this.dirty.clear();
+                if (recs.length) this.emit('reqs', recs);
+            }, FLUSH_MS);
+        }
+    }
+}
+
+function readAll(stream) {
+    return new Promise((resolve, reject) => {
+        const chunks = [];
+        stream.on('data', c => chunks.push(c));
+        stream.on('end', () => resolve(Buffer.concat(chunks)));
+        stream.on('error', reject);
+        stream.on('aborted', () => reject(new Error('aborted')));
+    });
+}
+
+function splitHostPort(s) {
+    const m = /^\[([^\]]+)\]:(\d+)$/.exec(s) || /^([^:]+):(\d+)$/.exec(s);
+    return m ? [m[1], m[2]] : [s, '443'];
+}
+
+function isProbablyText(buf) {
+    const n = Math.min(buf.length, 512);
+    for (let i = 0; i < n; i++) if (buf[i] === 0) return false;
+    return true;
+}
