@@ -57,6 +57,15 @@
     loadDetail(b.key).then(d => { if (baselineRec === b) baseline = {text: d.base64 ? null : d.body, at: b.startedAt}; }).catch(() => {});
   });
   const responseBase = $derived(data?.original ?? baseline?.text ?? null);
+
+  // Fields the rule added to a GraphQL query: highlight them in the response
+  const addedFields = $derived.by(() => {
+    const now = parseGraphql(data?.postData), was = parseGraphql(data?.originalPostData);
+    if (!now || !was) return [];
+    const count = q => { const m = new Map(); for (const l of formatGraphql(q).split('\n')) { const w = l.trim(); if (/^[A-Za-z_]\w*$/.test(w)) m.set(w, (m.get(w) || 0) + 1); } return m; };
+    const a = count(now.query), b = count(was.query);
+    return [...a].filter(([k, n]) => n > (b.get(k) || 0)).map(([k]) => k);
+  });
   const clock = t => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false});
 
   const headerRows = h => Object.entries(h || {}).sort(([a], [b]) => a.localeCompare(b));
@@ -117,7 +126,7 @@
       {:else}
         <div class="stack">
           {#if responseBase != null && !data.original && baseline}<div class="cmp dim">Highlighted against {clock(baseline.at)} (no rules)</div>{/if}
-          <div class="fill"><BodyView text={data.body} base64={data.base64} mime={rec.mime} original={responseBase} emptyLabel={rec.error ? 'The request failed, so there is no body.' : 'This response has no body.'} /></div>
+          <div class="fill"><BodyView text={data.body} base64={data.base64} mime={rec.mime} original={responseBase} markKeys={responseBase == null ? addedFields : []} emptyLabel={rec.error ? 'The request failed, so there is no body.' : 'This response has no body.'} /></div>
         </div>
       {/if}
     {:else if tab === 'request'}
@@ -182,18 +191,17 @@
   .nob { margin: 0; font-size: 12.5px; }
   .rtag { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
   .stack { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-  .stack > .fill { flex: 1; min-height: 0; display: flex; }
-  .stack > .fill > :global(*) { flex: 1; min-height: 0; }
-  .stack > .gql.fill { flex-direction: column; }
+  .stack > .fill { flex: 1; min-height: 0; position: relative; }
+  .stack > .fill:not(.gql) > :global(*) { position: absolute; inset: 0; }
+  .stack > .gql.fill { display: grid; grid-template-rows: auto minmax(0, 3fr) auto minmax(0, 1fr); gap: 6px; }
   .cmp { font-size: 11.5px; flex: none; }
   .raw { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
   .raw summary { padding: 6px 10px; font-size: 11.5px; color: var(--mut); cursor: pointer; user-select: none; }
   .raw pre { margin: 0; padding: 8px 10px; max-height: 180px; overflow: auto; font-size: 11px; white-space: pre-wrap; word-break: break-all; color: var(--mut); border-top: 1px solid var(--line); }
   .gql { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
   .glabel { font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); font-weight: 600; flex: none; }
-  .gq { flex: 3 1 0; min-height: 120px; display: flex; }
-  .gv { flex: 1 1 0; min-height: 90px; display: flex; }
-  .gq > :global(*), .gv > :global(*) { flex: 1; min-height: 0; }
+  .gq, .gv { position: relative; min-height: 0; }
+  .gq > :global(*), .gv > :global(*) { position: absolute; inset: 0; }
   .url { margin-top: 4px; font-size: 11.5px; color: var(--mut); word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 9px; font-size: 12px; color: var(--mut); }
   .facts b { font-weight: 550; color: var(--txt); }

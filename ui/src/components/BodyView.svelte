@@ -4,7 +4,8 @@
   import {pretty, bytes} from '../lib/fmt.js';
 
   // text: string | null; base64: boolean; mime; original: string|null (shows diff)
-  let {text = null, base64 = false, mime = '', original = null, emptyLabel = 'No body'} = $props();
+  // markKeys: JSON keys to highlight (fields a rule caused to appear)
+  let {text = null, base64 = false, mime = '', original = null, emptyLabel = 'No body', markKeys = []} = $props();
 
   let host = $state();
   let view;
@@ -26,7 +27,12 @@
       view = editor(host, p.text, {original: o.text, isJson: p.json});
       view.contentDOM.setAttribute('contenteditable', 'false');
     } else {
-      view = viewer(host, p.text, p.json);
+      let markLines = [];
+      if (markKeys.length && p.json) {
+        const re = new RegExp(`^\\s*"(${markKeys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})"\\s*:`);
+        p.text.split('\n').forEach((l, i) => { if (re.test(l)) markLines.push(i + 1); });
+      }
+      view = viewer(host, p.text, p.json, {markLines});
     }
   });
   onDestroy(() => view?.destroy());
@@ -43,6 +49,7 @@
 {/if}
 
 <style>
+  .cm :global(.cm-ruleLine) { background: var(--add); box-shadow: inset 3px 0 var(--ok); }
   .cm { height: 100%; min-height: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   .cm :global(.cm-editor) { height: 100%; }
   .small { height: auto; padding: 40px 0; }
