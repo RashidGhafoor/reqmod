@@ -107,8 +107,9 @@
   const reqMode = gqlMode ? 'gql' : (srcReqJson || savedReqPatch) ? 'json' : 'text';
   const origQuery = srcGql ? formatGraphql(srcGql.query) : '';
   let gqlQuery = $state(savedGql?.query ? formatGraphql(savedGql.query) : origQuery);
-  const gqlVarsRaw = !srcGql && savedGql?.variablesPatch;   // no live request: edit the changes as JSON Patch
-  let gqlVars = $state(gqlVarsRaw ? JSON.stringify(savedGql.variablesPatch, null, 2)
+  const gqlVarsRaw = !srcGql;                                // no live request: edit the changes as JSON Patch
+  const showVars = !!srcGql || !!savedGql?.variablesPatch?.length;
+  let gqlVars = $state(gqlVarsRaw ? JSON.stringify(savedGql?.variablesPatch ?? [], null, 2)
     : JSON.stringify(srcGql ? applyPatch(structuredClone(srcGql.variables), savedGql?.variablesPatch || []) : {}, null, 2));
   const CARD_DEFS = [
     ['body', 'Response body'], ['status', 'Status code'], ['resHeaders', 'Response headers'],
@@ -381,8 +382,10 @@
         {:else if k === 'reqBody'}
           <div class="glabel">Query</div>
           <div class="cm gq" bind:this={gqHost}></div>
-          <div class="glabel">{gqlVarsRaw ? 'Variable changes (JSON Patch)' : 'Variables'}</div>
-          <div class="cm gv" bind:this={gvHost}></div>
+          {#if showVars}
+            <div class="glabel">{gqlVarsRaw ? 'Variable changes (JSON Patch)' : 'Variables'}</div>
+            <div class="cm gv" bind:this={gvHost}></div>
+          {/if}
         {:else if k === 'delay'}
           <div class="row"><input class="input mono w" type="number" min="1" max="120000" step="250" bind:value={delay} aria-label="Delay in ms" /> <span class="mut">ms before responding</span>
             {#each [1000, 3000, 10000] as v}<button class="btn sm" class:primary={Number(delay) === v} onclick={() => (delay = v)}>{v / 1000} s</button>{/each}</div>

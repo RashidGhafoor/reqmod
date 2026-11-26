@@ -1,7 +1,7 @@
 // User actions shared by the list, the details pane, menus and the command bar.
 import {call} from './api.js';
-import {st, toast, byKey} from './store.svelte.js';
-import {newRuleFrom} from './rules.js';
+import {st, toast, byKey, R} from './store.svelte.js';
+import {newRuleFrom, previewMatch} from './rules.js';
 import {makePreset} from '$shared/presets.js';
 
 export const run = (m, p) => call(m, p).catch(e => { toast(e.message, 'error'); throw e; });
@@ -43,8 +43,24 @@ export async function openEditor(key, focus = 'body') {
 }
 export const editResponse = key => openEditor(key, 'body');
 
-export function editRule(rule) {
-    st.editor = {rule: clone(rule), isNew: false, source: null, focus: null};
+// Opening a rule from anywhere: use the newest matching request in the list as
+// the live request to compare against, so edits are highlighted like they are
+// when the rule is opened from that request.
+export async function editRule(rule) {
+    const r = clone(rule);
+    let source = null;
+    let best = null;
+    for (const rec of R.list) {
+        if (rec.protected || rec.status == null || !previewMatch(r, rec)) continue;
+        if (!best || rec.startedAt > best.startedAt) best = rec;
+    }
+    if (best) {
+        try {
+            const d0 = await loadDetail(best.key);
+            source = {...d0, postData: d0.originalPostData ?? d0.postData};
+        } catch { source = null; }
+    }
+    st.editor = {rule: r, isNew: false, source, focus: null};
 }
 
 export function toggleRule(rule) {
