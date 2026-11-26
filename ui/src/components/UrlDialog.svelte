@@ -27,9 +27,9 @@
   <div class="dialog box" role="dialog" aria-labelledby="ut">
     <h3 id="ut">{d.id ? 'Edit saved URL' : 'Save a URL'}</h3>
     <label><span class="label">URL</span>
-      <input class="input mono" bind:this={urlInput} bind:value={url} placeholder="stage.upwork.com/nx/find-work/  or  localhost:4200" oninput={() => (error = '')} /></label>
+      <input class="input mono" bind:this={urlInput} bind:value={url} placeholder="app.example.com/dashboard  or  localhost:3000" oninput={() => (error = '')} /></label>
     <label><span class="label">Name</span>
-      <input class="input" bind:value={name} placeholder="e.g. Stage find work (optional)" /></label>
+      <input class="input" bind:value={name} placeholder="e.g. Local app (optional)" /></label>
     {#if error}<p class="err">{error}</p>{/if}
     <div class="ops"><button class="btn" onclick={() => (st.urlDialog = null)}>Cancel</button><button class="btn primary" onclick={save}>Save</button></div>
   </div>

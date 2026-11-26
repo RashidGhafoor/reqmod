@@ -23,12 +23,12 @@ test('CA is created once, kept private, and reused', () => {
 
 test('host certificates chain to the CA, cover the host and are cached', () => {
     const ca = loadOrCreateCA(tmp());
-    const c1 = ca.certFor('stage.upwork.com');
-    const c2 = ca.certFor('stage.upwork.com');
+    const c1 = ca.certFor('app.example.com');
+    const c2 = ca.certFor('app.example.com');
     assert.equal(c1, c2, 'cached');
     const leaf = new crypto.X509Certificate(c1.cert);
     assert.ok(leaf.verify(new crypto.X509Certificate(ca.caCertPem).publicKey), 'signed by CA');
-    assert.ok(leaf.checkHost('stage.upwork.com'));
+    assert.ok(leaf.checkHost('app.example.com'));
     assert.ok(!leaf.checkHost('evil.example'));
     assert.ok(new crypto.X509Certificate(ca.certFor('127.0.0.1').cert).checkIP('127.0.0.1'), 'IP SAN for IP hosts');
     // usable as a TLS context

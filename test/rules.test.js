@@ -8,7 +8,7 @@ import {applyRequest, applyResponse} from '../src/server/rules/apply.js';
 import {makePreset, matchFromRequest} from '../src/server/rules/presets.js';
 
 const rule = (over = {}) => ({id: 'r1', name: 'r', enabled: true, hits: 0, match: {}, actions: {}, ...over});
-const req = (over = {}) => ({method: 'GET', url: 'https://stage.upwork.com/api/job?id=1', postData: undefined, headers: {}, ...over});
+const req = (over = {}) => ({method: 'GET', url: 'https://app.example.com/api/job?id=1', postData: undefined, headers: {}, ...over});
 
 // --- jsonpatch ---
 test('diff/applyPatch round-trips nested objects and arrays', () => {
@@ -37,10 +37,10 @@ test('diff replaces root when types differ', () => {
 
 // --- graphql ---
 test('graphqlInfo reads operationName, query text, alias and batches', () => {
-    const url = 'https://stage.upwork.com/api/graphql/v1';
-    assert.deepEqual(graphqlInfo('POST', url, JSON.stringify({operationName: 'jobDetails', query: 'query jobDetails { a }'})), {operation: 'jobDetails', count: 1});
-    assert.deepEqual(graphqlInfo('POST', url, JSON.stringify({query: 'query   searchJobs($q: String) { a }'})), {operation: 'searchJobs', count: 1});
-    assert.deepEqual(graphqlInfo('POST', url + '?alias=fetchUserProfile', '{}'), {operation: 'fetchUserProfile', count: 1});
+    const url = 'https://app.example.com/api/graphql/v1';
+    assert.deepEqual(graphqlInfo('POST', url, JSON.stringify({operationName: 'getUser', query: 'query getUser { a }'})), {operation: 'getUser', count: 1});
+    assert.deepEqual(graphqlInfo('POST', url, JSON.stringify({query: 'query   searchItems($q: String) { a }'})), {operation: 'searchItems', count: 1});
+    assert.deepEqual(graphqlInfo('POST', url + '?alias=getProfile', '{}'), {operation: 'getProfile', count: 1});
     assert.deepEqual(graphqlInfo('POST', url, JSON.stringify([{operationName: 'a', query: '{x}'}, {operationName: 'b', query: '{y}'}])), {operation: 'a', count: 2});
     assert.deepEqual(graphqlInfo('GET', url + '?query=' + encodeURIComponent('query me { a }'), undefined), {operation: 'me', count: 1});
     assert.equal(graphqlInfo('POST', 'https://x.com/api/job', '{"a":1}'), null);
@@ -49,8 +49,8 @@ test('graphqlInfo reads operationName, query text, alias and batches', () => {
 
 // --- match ---
 test('matches each condition', () => {
-    assert.ok(matches(rule({match: {host: 'stage.upwork.com'}}), req()));
-    assert.ok(!matches(rule({match: {host: 'www.upwork.com'}}), req()));
+    assert.ok(matches(rule({match: {host: 'app.example.com'}}), req()));
+    assert.ok(!matches(rule({match: {host: 'www.example.com'}}), req()));
     assert.ok(matches(rule({match: {pathContains: '/api/job'}}), req()));
     assert.ok(!matches(rule({match: {pathContains: '/api/other'}}), req()));
     assert.ok(matches(rule({match: {method: 'get'}}), req()));
@@ -59,9 +59,9 @@ test('matches each condition', () => {
     assert.ok(!matches(rule({match: {urlRegex: '('}}), req()), 'invalid regex never matches');
     assert.ok(matches(rule({match: {bodyContains: 'needle'}}), req({postData: 'a needle b'})));
     assert.ok(!matches(rule({match: {bodyContains: 'needle'}}), req()));
-    const gql = req({method: 'POST', url: 'https://stage.upwork.com/api/graphql/v1', postData: JSON.stringify({operationName: 'jobDetails', query: '{a}'})});
-    assert.ok(matches(rule({match: {graphqlOperation: 'jobDetails'}}), gql));
-    assert.ok(!matches(rule({match: {graphqlOperation: 'searchJobs'}}), gql));
+    const gql = req({method: 'POST', url: 'https://app.example.com/api/graphql/v1', postData: JSON.stringify({operationName: 'getUser', query: '{a}'})});
+    assert.ok(matches(rule({match: {graphqlOperation: 'getUser'}}), gql));
+    assert.ok(!matches(rule({match: {graphqlOperation: 'searchItems'}}), gql));
 });
 
 test('matchingRules keeps list order and skips disabled', () => {
@@ -72,13 +72,13 @@ test('matchingRules keeps list order and skips disabled', () => {
 test('patternsFor derives Fetch patterns only from enabled rules', () => {
     assert.deepEqual(patternsFor([]), []);
     const rs = [
-        rule({id: 'a', match: {host: 'stage.upwork.com', pathContains: '/api/graphql'}, actions: {response: {status: 500}}}),
+        rule({id: 'a', match: {host: 'app.example.com', pathContains: '/api/graphql'}, actions: {response: {status: 500}}}),
         rule({id: 'b', enabled: false, match: {host: 'x.com'}, actions: {block: true}}),
-        rule({id: 'c', match: {host: 'stage.upwork.com'}, actions: {request: {setHeaders: {'x-a': '1'}}}}),
+        rule({id: 'c', match: {host: 'app.example.com'}, actions: {request: {setHeaders: {'x-a': '1'}}}}),
     ];
     const ps = patternsFor(rs);
-    assert.ok(ps.some(p => p.requestStage === 'Response' && p.urlPattern === '*://stage.upwork.com*/api/graphql*'));
-    assert.ok(ps.some(p => p.requestStage === 'Request' && p.urlPattern === '*://stage.upwork.com*'));
+    assert.ok(ps.some(p => p.requestStage === 'Response' && p.urlPattern === '*://app.example.com*/api/graphql*'));
+    assert.ok(ps.some(p => p.requestStage === 'Request' && p.urlPattern === '*://app.example.com*'));
     assert.ok(!ps.some(p => p.urlPattern.includes('x.com')));
 });
 
@@ -137,13 +137,13 @@ test('applyRequest sets/removes headers, replaces body, sums delay, blocks', () 
 
 // --- presets ---
 test('matchFromRequest pins host, path, method and graphql operation', () => {
-    const gql = req({method: 'POST', url: 'https://stage.upwork.com/api/graphql/v1?alias=jobDetails', postData: JSON.stringify({operationName: 'jobDetails', query: '{a}'})});
-    assert.deepEqual(matchFromRequest(gql), {host: 'stage.upwork.com', pathContains: '/api/graphql/v1', method: 'POST', graphqlOperation: 'jobDetails'});
-    assert.deepEqual(matchFromRequest(req()), {host: 'stage.upwork.com', pathContains: '/api/job', method: 'GET'});
+    const gql = req({method: 'POST', url: 'https://app.example.com/api/graphql/v1?alias=getUser', postData: JSON.stringify({operationName: 'getUser', query: '{a}'})});
+    assert.deepEqual(matchFromRequest(gql), {host: 'app.example.com', pathContains: '/api/graphql/v1', method: 'POST', graphqlOperation: 'getUser'});
+    assert.deepEqual(matchFromRequest(req()), {host: 'app.example.com', pathContains: '/api/job', method: 'GET'});
 });
 
 test('makePreset builds fail / delay / empty / block rules', () => {
-    const gql = req({method: 'POST', url: 'https://stage.upwork.com/api/graphql/v1', postData: JSON.stringify({operationName: 'jobDetails', query: '{a}'})});
+    const gql = req({method: 'POST', url: 'https://app.example.com/api/graphql/v1', postData: JSON.stringify({operationName: 'getUser', query: '{a}'})});
     const fail = makePreset('fail', req());
     assert.equal(fail.actions.response.status, 500);
     assert.equal(fail.enabled, true);
@@ -151,14 +151,14 @@ test('makePreset builds fail / delay / empty / block rules', () => {
     assert.equal(makePreset('delay', req()).actions.delayMs, 3000);
     assert.deepEqual(makePreset('empty', gql).actions.response.body, {mode: 'replace', text: '{"data":null}'});
     assert.equal(makePreset('block', req()).actions.block, true);
-    assert.ok(makePreset('empty', gql).name.includes('jobDetails'));
+    assert.ok(makePreset('empty', gql).name.includes('getUser'));
 });
 
 
 test('normalizeRule drops empty conditions; isCatchAll flags rules with none', async () => {
     const {normalizeRule, isCatchAll} = await import('../src/server/rules/match.js');
-    const r = normalizeRule({id: 'x', match: {host: '', pathContains: '  ', method: '', graphqlOperation: 'jobDetails'}, actions: {}});
-    assert.deepEqual(r.match, {graphqlOperation: 'jobDetails'});
+    const r = normalizeRule({id: 'x', match: {host: '', pathContains: '  ', method: '', graphqlOperation: 'getUser'}, actions: {}});
+    assert.deepEqual(r.match, {graphqlOperation: 'getUser'});
     assert.ok(isCatchAll({match: {host: '', pathContains: ''}}));
     assert.ok(!isCatchAll(r));
 });
@@ -190,12 +190,12 @@ test('normalizeRule drops an empty types list', async () => {
 
 test('protectedReason covers verification, anti-fraud and Chrome-internal traffic only', async () => {
     const {protectedReason} = await import('../src/server/proxy/engine.js');
-    assert.match(protectedReason('https://stage.upwork.com/cdn-cgi/challenge-platform/h/g/x'), /Cloudflare/);
+    assert.match(protectedReason('https://app.example.com/cdn-cgi/challenge-platform/h/g/x'), /Cloudflare/);
     assert.match(protectedReason('https://mpsnare.iesnare.com/snare.js'), /fraud/i);
     assert.match(protectedReason('https://www.google.com/recaptcha/api2/anchor'), /reCAPTCHA/);
     assert.match(protectedReason('https://www.gstatic.com/recaptcha/releases/x/recaptcha__en.js'), /reCAPTCHA/);
     assert.match(protectedReason('https://update.googleapis.com/x', {internal: true}), /Chrome/);
-    assert.equal(protectedReason('https://stage.upwork.com/api/graphql/v1'), null);
+    assert.equal(protectedReason('https://app.example.com/api/graphql/v1'), null);
     assert.equal(protectedReason('https://www.google.com/search?q=recaptcha'), null);
     assert.equal(protectedReason('https://iesnare.com.evil.example/x'), null);
 });

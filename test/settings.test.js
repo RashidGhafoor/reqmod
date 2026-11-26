@@ -13,9 +13,9 @@ test('saved URLs: normalised, persisted, renamed, deleted', () => {
     assert.deepEqual(s.get(), {urls: [], rulesPaused: false});
     const a = s.saveUrl({name: 'Local UI', url: 'localhost:4200'});
     assert.equal(a.url, 'http://localhost:4200/');
-    const b = s.saveUrl({name: '', url: 'stage.upwork.com/nx/find-work/'});
-    assert.equal(b.url, 'https://stage.upwork.com/nx/find-work/');
-    assert.equal(b.name, 'stage.upwork.com', 'name defaults to host');
+    const b = s.saveUrl({name: '', url: 'app.example.com/dashboard/'});
+    assert.equal(b.url, 'https://app.example.com/dashboard/');
+    assert.equal(b.name, 'app.example.com', 'name defaults to host');
     assert.equal(s.saveUrl({name: 'IP', url: '127.0.0.1:8765/x'}).url, 'http://127.0.0.1:8765/x');
     s.saveUrl({id: a.id, name: 'Local', url: 'http://localhost:4300'});
     s.deleteUrl(b.id);

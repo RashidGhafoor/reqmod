@@ -5,7 +5,7 @@ Date: 2026-11-25 · Status: awaiting approval
 ## Intent
 
 A small, fast desktop tool for this Ubuntu laptop that lets the user inspect and
-modify HTTP traffic of web apps they test (first target: `stage.upwork.com`).
+modify HTTP traffic of web apps they test (first target: `app.example.com`).
 It replaces Requestly, whose "Modify Response" feature is now premium. It is a
 personal tool: one user, one machine, no accounts, no cloud.
 

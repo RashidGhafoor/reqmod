@@ -146,18 +146,18 @@ test('unmodified compressed responses stream through untouched but show decoded 
 });
 
 test('request header rule reaches the server; GraphQL operation matching uses the request body', async () => {
-    rule('hdr', {graphqlOperation: 'jobDetails'}, {request: {setHeaders: {'X-Flag': 'on'}}, response: {status: 418}});
-    const ok = await viaProxy(`https://localhost:${httpsPort}/graphql`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({operationName: 'jobDetails', query: 'query jobDetails { a }'})});
+    rule('hdr', {graphqlOperation: 'getUser'}, {request: {setHeaders: {'X-Flag': 'on'}}, response: {status: 418}});
+    const ok = await viaProxy(`https://localhost:${httpsPort}/graphql`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({operationName: 'getUser', query: 'query getUser { a }'})});
     assert.equal(ok.status, 418);
     assert.equal(seenHeaders['x-flag'], 'on');
-    const other = await viaProxy(`https://localhost:${httpsPort}/graphql`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({operationName: 'searchJobs', query: 'query searchJobs { a }'})});
+    const other = await viaProxy(`https://localhost:${httpsPort}/graphql`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({operationName: 'searchItems', query: 'query searchItems { a }'})});
     assert.equal(other.status, 200);
     assert.equal(seenHeaders['x-flag'], undefined);
     await settle();
     const recs = engine.records().filter(r => r.url.endsWith('/graphql'));
-    assert.equal(recs.at(-2).name, 'jobDetails');
+    assert.equal(recs.at(-2).name, 'getUser');
     assert.equal(recs.at(-2).kind, 'graphql');
-    assert.equal((await engine.getBody(recs.at(-2).key)).postData.includes('jobDetails'), true);
+    assert.equal((await engine.getBody(recs.at(-2).key)).postData.includes('getUser'), true);
     store.remove('hdr');
 });
 

@@ -76,7 +76,7 @@ The three areas are laid out left, centre and right:
 - A "site" is the host of the **page** the request came from: its page-load group,
   not the request's own host.
 - Choosing `localhost:4200` therefore also shows that app's API calls to
-  stage.upwork.com.
+  app.example.com.
 - Requests without a page load appear only under "All sites".
 - Focus filters the list only. Chrome's tabs are not affected.
 - The choice is remembered while the site keeps appearing.

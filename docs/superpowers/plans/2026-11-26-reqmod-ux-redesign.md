@@ -138,7 +138,7 @@
 **Files:** Create `ui/src/components/RulesPage.svelte`; modify `ui/src/lib/rules.js` (sentence summary).
 
 **Produces:**
-- `ruleSentence(rule) -> string`, e.g. `"WHEN API · GraphQL jobDetails → THEN body (1 field) · delay 3 s"`.
+- `ruleSentence(rule) -> string`, e.g. `"WHEN API · GraphQL getUser → THEN body (1 field) · delay 3 s"`.
 - `timeAgo(ms) -> string`.
 
 **Steps:**

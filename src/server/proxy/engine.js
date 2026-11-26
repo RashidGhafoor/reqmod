@@ -16,7 +16,7 @@ import {describe} from '../rules/presets.js';
 import {noopLog} from '../log.js';
 
 // Upstream TLS trusts Node's bundled roots plus the system store, which on this
-// machine includes company roots (e.g. Upwork Global Root CA) that Chrome trusts.
+// machine includes company roots (e.g. a corporate root CA) that Chrome trusts.
 function defaultCAs() {
     const set = new Set(tls.rootCertificates);
     try { for (const c of tls.getCACertificates('system')) set.add(c); } catch { /* older Node */ }

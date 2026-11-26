@@ -20,7 +20,7 @@
   const A = rule.actions;
 
   // ---- WHEN ---------------------------------------------------------------
-  const MAIN = [['host', 'host', 'stage.upwork.com'], ['pathContains', 'path', '/api/graphql'], ['graphqlOperation', 'GraphQL', 'jobDetails']];
+  const MAIN = [['host', 'host', 'app.example.com'], ['pathContains', 'path', '/api/graphql'], ['graphqlOperation', 'GraphQL', 'getUser']];
   const MORE = [['method', 'method', 'POST'], ['urlRegex', 'URL regex', 'jobs/\\d+'], ['bodyContains', 'body contains', 'text']];
   const ALL = [...MAIN, ...MORE];
   const TYPE_LABEL = Object.fromEntries(REQUEST_TYPES);
