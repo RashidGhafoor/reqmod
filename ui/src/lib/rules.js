@@ -37,6 +37,7 @@ export function changeSummary(rule) {
     if (a.response?.setHeaders || a.response?.removeHeaders) out.push('Response headers');
     if (a.request?.setHeaders || a.request?.removeHeaders) out.push('Request headers');
     if (typeof a.request?.body === 'string') out.push('Request body');
+    if (a.request?.bodyPatch?.length) out.push(`Request body (${a.request.bodyPatch.length} field${a.request.bodyPatch.length === 1 ? '' : 's'})`);
     if (a.request?.graphql?.query) out.push('GraphQL query');
     if (a.request?.graphql?.variablesPatch?.length) out.push('GraphQL variables');
     if (a.delayMs) out.push(`Delay ${a.delayMs / 1000} s`);

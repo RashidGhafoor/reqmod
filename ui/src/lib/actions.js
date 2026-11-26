@@ -20,7 +20,7 @@ export const forgetDetail = key => detailCache.delete(key);
 const PRESETS = new Set(['fail', 'delay', 'empty', 'block']);
 
 // Opens the rule editor for a request. Nothing is saved until the user saves.
-// focus: 'body' | 'status' | 'header' | 'fail' | 'delay' | 'empty' | 'block'
+// focus: 'body' | 'status' | 'header' | 'reqBody' | 'fail' | 'delay' | 'empty' | 'block'
 export async function openEditor(key, focus = 'body') {
     const rec = byKey(key);
     if (!rec || rec.protected) return;
@@ -78,7 +78,7 @@ export function requestMenuItems(rec, {withCopy = true} = {}) {
         {label: 'Change response…', hint: 'E', disabled: locked, run: ed('body')},
         {label: 'Change status code…', disabled: locked, run: ed('status')},
         {label: 'Add / remove header…', disabled: locked, run: ed('header')},
-        ...(rec.kind === 'graphql' ? [{label: 'Edit GraphQL query…', disabled: locked, run: ed('gql')}] : []),
+        ...(!['GET', 'HEAD', 'OPTIONS'].includes(rec.method) ? [{label: 'Change request body…', disabled: locked, run: ed('reqBody')}] : []),
         {sep: true},
         {label: 'Make it fail (500)', disabled: locked, run: ed('fail')},
         {label: 'Slow it down (3 s)', disabled: locked, run: ed('delay')},

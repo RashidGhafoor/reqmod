@@ -231,3 +231,13 @@ test('GraphQL request edits: new query, variable changes, live values kept, pers
     assert.equal(notJson.postData, undefined, 'non-GraphQL body untouched');
     assert.deepEqual(notJson.applied, []);
 });
+
+test('request body field edits apply to the live JSON body; non-JSON bodies are left alone', () => {
+    const r = rule({id: 'b', actions: {request: {bodyPatch: [{op: 'replace', path: '/amount', value: 0}, {op: 'add', path: '/note', value: 'x'}]}}});
+    const out = applyRequest([r], req({postData: JSON.stringify({amount: 50, currency: 'PKR'})}));
+    assert.deepEqual(JSON.parse(out.postData), {amount: 0, currency: 'PKR', note: 'x'});
+    assert.deepEqual(out.applied, ['b']);
+    const form = applyRequest([r], req({postData: 'a=1&b=2'}));
+    assert.equal(form.postData, undefined);
+    assert.deepEqual(form.applied, []);
+});

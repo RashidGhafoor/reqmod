@@ -89,12 +89,28 @@
   let resRemove = $state((A.response?.removeHeaders ?? []).join(', '));
   let reqSet = $state(Object.entries(A.request?.setHeaders ?? {}).map(([name, value]) => ({name, value})));
   let reqRemove = $state((A.request?.removeHeaders ?? []).join(', '));
-  let reqBody = $state(typeof A.request?.body === 'string' ? A.request.body : pretty(src?.postData ?? '').text);
+  // ---- request body: one card that adapts to GraphQL, JSON or plain text ----
+  const savedReqPatch = A.request?.bodyPatch;
+  const srcReqJson = (() => { try { const d = JSON.parse(src?.postData ?? ''); return d && typeof d === 'object' ? d : null; } catch { return null; } })();
+  const origReq = srcReqJson ? JSON.stringify(srcReqJson, null, 2) : (src?.postData ?? '');
+  const reqPatchOnly = !srcReqJson && Array.isArray(savedReqPatch);   // no live body: edit the changes as JSON Patch
+  let reqExact = $state(typeof A.request?.body === 'string');
+  let reqBody = $state((() => {
+    if (typeof A.request?.body === 'string') return pretty(A.request.body).text;
+    if (savedReqPatch && srcReqJson) return JSON.stringify(applyPatch(structuredClone(srcReqJson), savedReqPatch), null, 2);
+    if (reqPatchOnly) return JSON.stringify(savedReqPatch, null, 2);
+    return origReq;
+  })());
+  const reqChangedFields = $derived.by(() => {
+    if (reqExact || reqPatchOnly || !srcReqJson) return null;
+    try { return diff(srcReqJson, JSON.parse(reqBody)).length; } catch { return -1; }
+  });
   let delay = $state(A.delayMs || 3000);
   // GraphQL request: edit the query and variables separately; only edits are applied
   const srcGql = parseGraphql(src?.postData);
   const savedGql = A.request?.graphql;
-  const gqlAvailable = !!(srcGql || savedGql);
+  const gqlMode = !!(srcGql || savedGql);
+  const reqMode = gqlMode ? 'gql' : (srcReqJson || savedReqPatch) ? 'json' : 'text';
   const origQuery = srcGql ? formatGraphql(srcGql.query) : '';
   let gqlQuery = $state(savedGql?.query ? formatGraphql(savedGql.query) : origQuery);
   const gqlVarsRaw = !srcGql && savedGql?.variablesPatch;   // no live request: edit the changes as JSON Patch
@@ -102,7 +118,7 @@
     : JSON.stringify(srcGql ? applyPatch(structuredClone(srcGql.variables), savedGql?.variablesPatch || []) : {}, null, 2));
   const CARD_DEFS = [
     ['body', 'Response body'], ['status', 'Status code'], ['resHeaders', 'Response headers'],
-    ['reqHeaders', 'Request headers'], ['gql', 'GraphQL request'], ['reqBody', 'Request body'], ['delay', 'Delay'], ['block', 'Block'],
+    ['reqHeaders', 'Request headers'], ['reqBody', 'Request body'], ['delay', 'Delay'], ['block', 'Block'],
   ];
   const CARD_LABEL = Object.fromEntries(CARD_DEFS);
 
@@ -113,19 +129,18 @@
     if (A.response?.status) c.push('status');
     if (A.response?.setHeaders || A.response?.removeHeaders) c.push('resHeaders');
     if (A.request?.setHeaders || A.request?.removeHeaders) c.push('reqHeaders');
-    if (typeof A.request?.body === 'string') c.push('reqBody');
-    if (savedGql) c.push('gql');
+    if (typeof A.request?.body === 'string' || savedReqPatch || savedGql) c.push('reqBody');
     if (A.delayMs) c.push('delay');
     if (A.block) c.push('block');
     const f = ed.focus;
-    const want = f === 'body' ? 'body' : f === 'status' ? 'status' : f === 'header' ? 'reqHeaders' : f === 'gql' ? 'gql' : null;
+    const want = f === 'body' ? 'body' : f === 'status' ? 'status' : f === 'header' ? 'reqHeaders' : f === 'reqBody' ? 'reqBody' : null;
     if (want && !c.includes(want)) c.unshift(want);
     if (want === 'status' && status === '') status = src?.detail?.status ?? 200;
     if (want === 'reqHeaders' && !reqSet.length) reqSet = [{name: '', value: ''}];
     if (!c.length && src) c.push('body');
     return c;
   })());
-  const addable = $derived(CARD_DEFS.filter(([k]) => !cards.includes(k) && (k !== 'gql' || gqlAvailable)));
+  const addable = $derived(CARD_DEFS.filter(([k]) => !cards.includes(k)));
   function addCard(k) {
     cards = [...cards, k];
     if (k === 'status' && status === '') status = src?.detail?.status ?? 200;
@@ -162,10 +177,15 @@
     });
   });
   $effect(() => {
+    const ex = reqExact;
     reqView?.destroy(); reqView = null;
     if (!reqHost) return;
     const doc = untrack(() => reqBody);
-    reqView = makeEditor(reqHost, doc, {isJson: pretty(doc).json, onChange: v => { reqBody = v; }});
+    reqView = makeEditor(reqHost, doc, {
+      original: srcReqJson && !ex && !reqPatchOnly ? origReq : null,
+      isJson: reqMode === 'json' || pretty(doc).json,
+      onChange: v => { reqBody = v; },
+    });
   });
   onDestroy(() => { bodyView?.destroy(); reqView?.destroy(); gqView?.destroy(); gvView?.destroy(); });
 
@@ -203,8 +223,21 @@
     }
     if (cards.includes('resHeaders')) { response.setHeaders = toObj(resSet); response.removeHeaders = toList(resRemove); }
     if (cards.includes('reqHeaders')) { request.setHeaders = toObj(reqSet); request.removeHeaders = toList(reqRemove); }
-    if (cards.includes('reqBody')) request.body = reqBody;
-    if (cards.includes('gql')) {
+    if (cards.includes('reqBody') && reqMode === 'json' && !reqExact) {
+      let ops;
+      if (reqPatchOnly) {
+        try { ops = JSON.parse(reqBody); } catch { throw new Error('Request body changes must be valid JSON'); }
+        if (!Array.isArray(ops)) throw new Error('Request body changes must be a JSON list');
+      } else {
+        let edited;
+        try { edited = JSON.parse(reqBody); } catch { throw new Error('The request body is not valid JSON'); }
+        ops = diff(srcReqJson ?? {}, edited);
+      }
+      if (ops.length) request.bodyPatch = ops;
+    } else if (cards.includes('reqBody') && reqMode !== 'gql') {
+      request.body = compact(reqBody);
+    }
+    if (cards.includes('reqBody') && reqMode === 'gql') {
       const g = {};
       if (gqlQuery.trim() && gqlQuery.trim() !== origQuery.trim()) g.query = gqlQuery;
       let vars;
@@ -312,7 +345,7 @@
     </section>
 
     {#each cards as k (k)}
-      <section class="card" class:grow={k === 'body' || k === 'reqBody' || k === 'gql'}>
+      <section class="card" class:grow={k === 'body' || k === 'reqBody'}>
         <div class="ch">
           <b>{CARD_LABEL[k]}</b>
           {#if k === 'body'}
@@ -328,6 +361,15 @@
             {#if real?.json || patchOnly}
               <span class="tg" title="Off: only the fields you edit are overridden; everything else stays live from the server. On: your text is sent as the entire response every time.">Replace whole response <button class="switch" class:on={exact} onclick={() => (exact = !exact)} aria-label="Replace whole response"></button></span>
             {/if}
+          {:else if k === 'reqBody' && reqMode === 'json'}
+            <span class="sm">
+              {#if reqPatchOnly && !reqExact}field changes (JSON Patch)
+              {:else if reqExact}your text replaces the whole body
+              {:else if reqChangedFields === -1}<span class="bad">not valid JSON yet</span>
+              {:else if reqChangedFields != null}{reqChangedFields} field{reqChangedFields === 1 ? '' : 's'} changed · the rest stays live{/if}
+            </span>
+            <span class="sp"></span>
+            <span class="tg" title="Off: only the fields you edit are changed; the rest of the live body is kept. On: your text is sent as the whole body.">Replace whole body <button class="switch" class:on={reqExact} onclick={() => (reqExact = !reqExact)} aria-label="Replace whole body"></button></span>
           {:else}
             <span class="sp"></span>
           {/if}
@@ -345,9 +387,9 @@
         {:else if k === 'reqHeaders'}
           <div class="pad"><HeaderRows bind:rows={reqSet} />
             <input class="input mono" placeholder="Remove headers, e.g. cookie" bind:value={reqRemove} /></div>
-        {:else if k === 'reqBody'}
+        {:else if k === 'reqBody' && reqMode !== 'gql'}
           <div class="cm" bind:this={reqHost}></div>
-        {:else if k === 'gql'}
+        {:else if k === 'reqBody'}
           <div class="glabel">Query</div>
           <div class="cm gq" bind:this={gqHost}></div>
           <div class="glabel">{gqlVarsRaw ? 'Variable changes (JSON Patch)' : 'Variables'}</div>

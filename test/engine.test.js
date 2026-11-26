@@ -340,3 +340,10 @@ test('GraphQL query edit reaches the server with live variables intact', async (
     assert.deepEqual(got.variables, {a: 5});
     store.remove('gq');
 });
+
+test('JSON request body field edit reaches the server; other fields stay live', async () => {
+    rule('bp', {pathContains: '/echo-body'}, {request: {bodyPatch: [{op: 'replace', path: '/amount', value: 0}]}});
+    const r = await viaProxy(`https://localhost:${httpsPort}/echo-body`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({amount: 50, currency: 'PKR'})});
+    assert.deepEqual(JSON.parse(r.body.toString()), {amount: 0, currency: 'PKR'});
+    store.remove('bp');
+});

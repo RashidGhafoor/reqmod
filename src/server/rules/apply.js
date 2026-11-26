@@ -22,6 +22,14 @@ export function applyRequest(rules, req) {
             }
             if (rq.setHeaders || rq.removeHeaders) used = true;
             if (typeof rq.body === 'string') { postData = rq.body; used = true; }
+            if (Array.isArray(rq.bodyPatch) && rq.bodyPatch.length) {
+                let doc;
+                try { doc = JSON.parse(postData ?? req.postData ?? ''); } catch { doc = undefined; }
+                if (doc !== undefined && doc !== null && typeof doc === 'object') {
+                    postData = JSON.stringify(applyPatch(doc, rq.bodyPatch));
+                    used = true;
+                }
+            }
             if (rq.graphql) {
                 const edited = editGraphql(postData ?? req.postData, rq.graphql);
                 if (edited !== null) { postData = edited; used = true; }
