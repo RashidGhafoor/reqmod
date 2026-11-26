@@ -3,7 +3,10 @@
   import {call} from '../lib/api.js';
   import {run, toggleRule, editRule} from '../lib/actions.js';
   import {openMenu} from '../lib/menus.js';
-  import {ruleSentence, changeSummary, matchSummary, newId, blankRule} from '../lib/rules.js';
+  import {ruleSentence, changeSummary, newId, blankRule, REQUEST_TYPES} from '../lib/rules.js';
+  const TYPE_LABEL = Object.fromEntries(REQUEST_TYPES);
+  // What the rule targets: GraphQL operation, else path, else URL pattern
+  const target = r => r.match?.graphqlOperation || r.match?.pathContains || (r.match?.urlRegex ? `/${r.match.urlRegex}/` : '') || r.match?.host || 'any URL';
   import {isCatchAll} from '$shared/match.js';
 
   let q = $state('');
@@ -86,6 +89,11 @@
         <button class="switch" class:on={r.enabled} onclick={e => { e.stopPropagation(); toggleRule(r); }} aria-label="{r.enabled ? 'Turn off' : 'Turn on'} {r.name}"></button>
         <div class="info" title={ruleSentence(r)}>
           <div class="nm">{r.name}</div>
+          <div class="target">
+            <span class="mp meth-{(r.match?.method || '').toUpperCase()}">{(r.match?.method || 'ANY').toUpperCase()}</span>
+            <span class="tg mono">{target(r)}</span>
+            {#if r.match?.types?.length}<span class="ty">{r.match.types.map(t => TYPE_LABEL[t]).join(' / ')}</span>{/if}
+          </div>
           <div class="tags">
             {#if catchAll}<span class="tag warn">Every request</span>{/if}
             {#each changeSummary(r) as c}<span class="tag">{c}</span>{/each}
@@ -118,7 +126,11 @@
   .r.sel { background: var(--sel); }
   .r.off .nm { color: var(--mut); }
   .nm { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .target { display: flex; align-items: center; gap: 7px; margin-top: 4px; min-width: 0; }
+  .mp { font: 600 9.5px var(--mono); padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, currentColor 14%, transparent); color: var(--mut); flex: none; }
+  .tg { font-size: 11.5px; color: var(--txt); opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .ty { font-size: 10.5px; color: var(--dim); flex: none; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
   .tag { font-size: 10.5px; padding: 1px 7px; border-radius: 4px; background: var(--raise); border: 1px solid var(--line); color: var(--mut); white-space: nowrap; }
   .tag.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
   .r.off .tag { opacity: 0.6; }
