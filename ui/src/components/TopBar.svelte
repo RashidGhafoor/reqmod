@@ -6,14 +6,9 @@
 
   let menuOpen = $state(false);
   const running = $derived(st.chrome.state === 'running');
-  const capturing = $derived(running && st.chrome.capturing);
   const starting = $derived(st.chrome.state === 'starting');
 
-  const site = $derived.by(() => {
-    const real = st.chrome.tabs.filter(t => /^https?:/.test(t.url || ''));
-    if (!real.length) return null;
-    try { return new URL(real.at(-1).url).host; } catch { return null; }
-  });
+  const site = $derived(st.chrome.site);
 
   const run = (m, p) => call(m, p).catch(e => toast(e.message, 'error'));
   function toggleRec() {
@@ -32,27 +27,13 @@
 
     {#if running}
       <div class="conn">
-        {#if capturing}
-          <span class="dot live"></span>
-          <span class="state">Connected</span>
-        {:else}
-          <span class="dot idle"></span>
-          <span class="state idle">Chrome open</span>
-        {/if}
+        <span class="dot live"></span>
+        <span class="state">Capturing</span>
         {#if site}<span class="site">{site}</span>{/if}
-        <span class="tabs">{st.chrome.tabs.length} tab{st.chrome.tabs.length === 1 ? '' : 's'}</span>
       </div>
-      {#if !capturing}
-        <button class="connect" onclick={() => run('capture', {on: true})} title="Start capturing and applying rules in the open Chrome">
-          <svg class="ic" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M6 1h1v3H6zM9 1h1v3H9zM4 4h8v3a4 4 0 0 1-3.5 3.97V15h-1v-4.03A4 4 0 0 1 4 7z"/></svg>Connect
-        </button>
-      {/if}
       <div class="tools">
-        <button class="icon" title="New tab in the connected Chrome" aria-label="New tab" onclick={() => run('newTab')}>
+        <button class="icon" title="New tab in ReqMod's Chrome" aria-label="New tab" onclick={() => run('newTab')}>
           <svg width="15" height="15" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        </button>
-        <button class="icon" title="Reload the active tab" aria-label="Reload tab" onclick={() => run('reloadTab')}>
-          <svg width="15" height="15" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5V5h-2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <div class="more">
           <button class="icon" class:on={menuOpen} title="More" aria-label="More" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>
@@ -60,9 +41,6 @@
           </button>
           {#if menuOpen}
             <div class="menu dialog" role="menu">
-              {#if capturing}
-                <button role="menuitem" onclick={() => pick(() => run('capture', {on: false}))}>Disconnect<span>Stop capturing; Chrome stays open (e.g. to log in)</span></button>
-              {/if}
               <button role="menuitem" onclick={() => pick(() => run('closeChrome'))}>Close Chrome<span>Rules are kept</span></button>
               <button role="menuitem" class="danger" onclick={() => pick(onReset)}>Reset profile…<span>Clears logins, cookies, cache</span></button>
             </div>
@@ -118,16 +96,7 @@
 
   .conn { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
   .state { color: var(--ok); font-weight: 600; white-space: nowrap; }
-  .state.idle { color: var(--mut); }
-  .dot.idle { background: var(--warn); }
-  .connect {
-    display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 13px 0 11px; border-radius: 8px; border: 0;
-    background: var(--ok); color: #0b2418; font-weight: 600; font-size: 13px; line-height: 1; white-space: nowrap;
-  }
-  .connect:hover { filter: brightness(1.08); }
-  .connect :global(.ic) { flex: none; display: block; }
   .site { color: var(--txt); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .tabs { color: var(--dim); white-space: nowrap; }
   .tools { display: flex; align-items: center; gap: 2px; margin-left: 2px; }
   .icon { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--mut); }
   .icon:hover, .icon.on { background: var(--hover); color: var(--txt); }

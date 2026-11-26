@@ -159,7 +159,7 @@
     try {
       await call('saveRule', {rule: r});
       st.editor = null;
-      toast(ed.isNew ? 'Rule saved. It applies to the next matching request.' : 'Rule updated.', 'ok', {label: 'Reload tab', run: () => run('reloadTab')}, 5000);
+      toast(ed.isNew ? 'Rule saved. It applies to the next matching request.' : 'Rule updated.', 'ok', null, 5000);
     } catch (e) {
       toast(e.message, 'error');
     } finally {

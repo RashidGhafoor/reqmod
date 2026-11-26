@@ -38,7 +38,7 @@ export function editRule(rule) {
 export async function preset(kind, key) {
     try {
         const rule = await call('preset', {kind, key});
-        toast(`Rule “${rule.name}” added`, 'ok', {label: 'Reload tab', run: () => run('reloadTab')});
+        toast(`Rule “${rule.name}” added. Reload the page to see it.`);
     } catch (e) {
         toast(e.message, 'error');
     }

@@ -66,8 +66,12 @@ export const summary = rec => Object.fromEntries(SUMMARY_KEYS.map(k => [k, rec[k
 
 export class ProxyEngine extends EventEmitter {
     // resolve: {hostname: ip} overrides (tests); upstreamCA: extra CA to trust upstream (tests)
-    constructor({store, ca, bypass = DEFAULT_BYPASS, upstreamCA = null, resolve = {}, maxRecords = 5000}) {
+    // hideBrowserTraffic: don't list Chrome's own background requests (updates,
+    // dictionaries, sync). Those are 'Sec-Fetch-Site: none' without being a
+    // navigation; requests made by pages never are.
+    constructor({store, ca, bypass = DEFAULT_BYPASS, upstreamCA = null, resolve = {}, maxRecords = 5000, hideBrowserTraffic = true}) {
         super();
+        this.hideBrowserTraffic = hideBrowserTraffic;
         this.store = store;
         this.ca = ca;
         this.bypass = bypass.map(h => h.toLowerCase());
@@ -232,7 +236,8 @@ export class ProxyEngine extends EventEmitter {
         let headerList = pairs(req.rawHeaders).filter(([k]) => !HOP_BY_HOP.has(k.toLowerCase()));
 
         const rules = matchingRules(this.store.rules(), {method: req.method, url, postData: postText});
-        const rec = this.recording ? this._newRecord(req, url, u, headerList, reqBody, postText) : null;
+        const fromPage = !this.hideBrowserTraffic || !isBrowserInternal(headerList, secure);
+        const rec = this.recording && fromPage ? this._newRecord(req, url, u, headerList, reqBody, postText) : null;
 
         // Request stage
         const reqRules = rules.filter(needsRequestStage);
@@ -475,6 +480,15 @@ function readAll(stream) {
 function splitHostPort(s) {
     const m = /^\[([^\]]+)\]:(\d+)$/.exec(s) || /^([^:]+):(\d+)$/.exec(s);
     return m ? [m[1], m[2]] : [s, '443'];
+}
+
+function isBrowserInternal(headerList, secure) {
+    const site = (headerOf(headerList, 'sec-fetch-site') || '').toLowerCase();
+    const mode = (headerOf(headerList, 'sec-fetch-mode') || '').toLowerCase();
+    // No Sec-Fetch headers: Chrome only omits them for plain-HTTP sites, and page
+    // requests there still carry a Referer; Chrome's own downloads have neither.
+    if (!site) return secure || !hasHeader(headerList, 'referer');
+    return site === 'none' && mode !== 'navigate';
 }
 
 function isProbablyText(buf) {

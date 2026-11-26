@@ -60,7 +60,7 @@ before(async () => {
 
     store = createStore(path.join(home, 'store'));
     ca = loadOrCreateCA(path.join(home, 'ca'));
-    engine = new ProxyEngine({store, ca, upstreamCA: siteCA.caCertPem, bypass: ['bypass.test'], resolve: {'bypass.test': '127.0.0.1'}});
+    engine = new ProxyEngine({store, ca, upstreamCA: siteCA.caCertPem, bypass: ['bypass.test'], resolve: {'bypass.test': '127.0.0.1'}, hideBrowserTraffic: false});
     proxyPort = await engine.start();
 });
 
@@ -247,4 +247,30 @@ test('page loads start groups (Sec-Fetch-Dest: document)', async () => {
     assert.ok(doc.group);
     assert.equal(api.group, doc.group);
     assert.equal(engine.groupList().at(-1).url, `https://localhost:${httpsPort}/page?nav`);
+});
+
+test('Chrome\'s own background requests (no Sec-Fetch headers) are proxied but not listed', async () => {
+    const quiet = new ProxyEngine({store, ca, upstreamCA: siteCA.caCertPem});
+    const port = await quiet.start();
+    const saved = proxyPort;
+    proxyPort = port;
+    try {
+        const bg = await viaProxy(`https://localhost:${httpsPort}/page?bg`);
+        assert.equal(bg.status, 200, 'still works');
+        await viaProxy(`https://localhost:${httpsPort}/page?bg2`, {headers: {'sec-fetch-site': 'none', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'empty'}});
+        await viaProxy(`https://localhost:${httpsPort}/page?fromPage`, {headers: {'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty'}});
+        await viaProxy(`http://127.0.0.1:${httpPort}/page?bgHttp`);
+        await viaProxy(`http://127.0.0.1:${httpPort}/page?httpSite`, {headers: {referer: `http://127.0.0.1:${httpPort}/`}});
+        await viaProxy(`https://localhost:${httpsPort}/page?typed`, {headers: {'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document'}});
+        await settle();
+        const urls = quiet.records().map(r => r.url);
+        assert.ok(!urls.some(u => u.endsWith('?bg') || u.endsWith('?bg2')), 'background requests hidden');
+        assert.ok(urls.some(u => u.endsWith('?typed')), 'a page you navigate to is listed');
+        assert.ok(!urls.some(u => u.endsWith('?bgHttp')), 'plain-HTTP background download hidden');
+        assert.ok(urls.some(u => u.endsWith('?httpSite')), 'plain-HTTP page request listed');
+        assert.ok(urls.some(u => u.endsWith('?fromPage')), 'page request listed');
+    } finally {
+        proxyPort = saved;
+        quiet.stop();
+    }
 });

@@ -6,9 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {launchChrome, resetProfile} from './chrome.js';
+import {launchChrome, resetProfile, openInProfile} from './chrome.js';
 import {Cdp} from './cdp.js';
-import {Session, summary} from './capture.js';
+import {ProxyEngine, summary} from './proxy/engine.js';
+import {loadOrCreateCA} from './proxy/ca.js';
 import {createStore} from './store.js';
 import {createUiServer} from './uiserver.js';
 import {makePreset} from './rules/presets.js';
@@ -42,40 +43,50 @@ if (await focusExisting()) process.exit(0);
 // ---- state -----------------------------------------------------------------
 const store = createStore(HOME);
 const token = crypto.randomBytes(32).toString('hex');
-let browsing = null;            // {chrome, cdp, session}
+const ca = loadOrCreateCA(path.join(HOME, 'ca'));
+let browsing = null;            // {chrome}
 let chromeState = 'stopped';    // 'stopped' | 'starting' | 'running'
 let uiWindow = null;            // {chrome, cdp}
 let ui;
 let rulesTimer = null;
 
-const chromeInfo = () => ({state: chromeState, tabs: browsing?.session.tabs() ?? [], capturing: !!browsing?.session.capturing});
 const broadcast = obj => ui?.broadcast(obj);
 const sendRules = () => broadcast({t: 'rules', rules: store.rules()});
 const sendRulesSoon = () => { if (!rulesTimer) rulesTimer = setTimeout(() => { rulesTimer = null; sendRules(); }, 500); };
-const setChrome = state => { chromeState = state; broadcast({t: 'chrome', chrome: chromeInfo()}); };
 
-async function launchBrowsing() {
+// The proxy runs for the app's whole life; the Chrome window comes and goes.
+const engine = new ProxyEngine({store, ca});
+const proxyPort = await engine.start();
+const chromeInfo = () => ({state: chromeState, site: engine.lastSite()});
+const setChrome = state => { chromeState = state; broadcast({t: 'chrome', chrome: chromeInfo()}); };
+engine.on('reqs', recs => broadcast({t: 'reqs', recs}));
+engine.on('group', group => { broadcast({t: 'group', group}); broadcast({t: 'chrome', chrome: chromeInfo()}); });
+engine.on('evicted', key => broadcast({t: 'evict', keys: [key]}));
+engine.on('cleared', () => broadcast({t: 'cleared'}));
+engine.on('rules-hit', sendRulesSoon);
+
+async function launchBrowsing(url) {
     if (browsing || chromeState === 'starting') return;
     setChrome('starting');
     try {
-        const chrome = await launchChrome({profileDir: PROFILE, headless: !!process.env.REQMOD_HEADLESS, args: ['--class=reqmod-browser', '--window-size=1400,900']});
-        const cdp = await Cdp.connect(chrome.wsUrl);
-        const session = new Session(cdp, store);
-        session.on('reqs', recs => broadcast({t: 'reqs', recs}));
-        session.on('group', group => broadcast({t: 'group', group}));
-        session.on('evicted', key => broadcast({t: 'evict', keys: [key]}));
-        session.on('cleared', () => broadcast({t: 'cleared'}));
-        session.on('tabs', () => broadcast({t: 'chrome', chrome: chromeInfo()}));
-        session.on('rules-hit', sendRulesSoon);
-        session.on('capture', () => broadcast({t: 'chrome', chrome: chromeInfo()}));
-        browsing = {chrome, cdp, session};
+        const chrome = await launchChrome({
+            profileDir: PROFILE,
+            debug: false,
+            headless: !!process.env.REQMOD_HEADLESS,
+            args: [
+                `--proxy-server=http://127.0.0.1:${proxyPort}`,
+                '--proxy-bypass-list=<-loopback>',      // capture localhost dev servers too
+                `--ignore-certificate-errors-spki-list=${ca.spki}`,
+                '--class=reqmod-browser',
+                '--window-size=1400,900',
+                ...(url ? [url] : []),
+            ],
+        });
+        browsing = {chrome};
         chrome.proc.once('exit', () => {
-            session.stop();
-            cdp.close();
             if (browsing?.chrome === chrome) browsing = null;
             setChrome('stopped');
         });
-        await session.start();
         setChrome('running');
     } catch (e) {
         browsing = null;
@@ -85,13 +96,11 @@ async function launchBrowsing() {
 }
 
 async function stopBrowsing() {
-    if (!browsing) return;
-    const {chrome} = browsing;
-    await chrome.close();
+    if (browsing) await browsing.chrome.close();
 }
 
 function requestFor(key) {
-    const rec = browsing?.session.recs.get(key);
+    const rec = engine.recs.get(key);
     if (!rec) throw new Error('Request no longer in the list');
     return rec;
 }
@@ -99,60 +108,48 @@ function requestFor(key) {
 // ---- RPC -------------------------------------------------------------------
 const rpc = {
     async getDetail({key}) {
-        const s = browsing?.session;
-        if (!s) throw new Error('Chrome is not running');
-        const detail = s.detail(key);
+        const detail = engine.detail(key);
         if (!detail) throw new Error('Request no longer in the list');
-        return {detail, ...(await s.getBody(key))};
+        return {detail, ...(await engine.getBody(key))};
     },
     async saveRule({rule}) {
         if (!rule?.id || !rule.match || !rule.actions) throw new Error('Invalid rule');
         store.upsert({hits: 0, createdAt: Date.now(), ...rule});
-        await browsing?.session.refreshPatterns();
         sendRules();
         return rule;
     },
-    async deleteRule({id}) { store.remove(id); await browsing?.session.refreshPatterns(); sendRules(); },
-    async toggleRule({id, enabled}) {
+    deleteRule({id}) { store.remove(id); sendRules(); },
+    toggleRule({id, enabled}) {
         const r = store.get(id);
         if (!r) throw new Error('Rule not found');
         store.upsert({...r, enabled: !!enabled});
-        await browsing?.session.refreshPatterns();
         sendRules();
     },
-    async reorderRules({ids}) { store.reorder(ids); sendRules(); },
+    reorderRules({ids}) { store.reorder(ids); sendRules(); },
     async preset({kind, key}) {
         const rec = requestFor(key);
-        let postData = rec.postData;
-        if (rec.hasPostData && postData == null) postData = (await browsing.session.getBody(key)).postData;
+        const postData = rec.reqBody?.length ? rec.reqBody.toString('utf8') : undefined;
         const rule = makePreset(kind, {method: rec.method, url: rec.url, postData});
         store.upsert(rule);
-        await browsing.session.refreshPatterns();
         sendRules();
         return rule;
     },
     exportRules: () => store.rules(),
-    async importRules({rules}) {
+    importRules({rules}) {
         if (!Array.isArray(rules)) throw new Error('File does not contain a list of rules');
         const existing = new Set(store.rules().map(r => r.id));
         for (const r of rules) {
             if (!r || typeof r !== 'object' || !r.match || !r.actions) continue;
             store.upsert({...r, id: existing.has(r.id) || !r.id ? crypto.randomUUID() : r.id, hits: 0});
         }
-        await browsing?.session.refreshPatterns();
         sendRules();
         return store.rules().length;
     },
     launch: () => launchBrowsing(),
     closeChrome: () => stopBrowsing(),
-    async capture({on}) {
-        if (!browsing) throw new Error('Launch Chrome first');
-        await browsing.session.capture(on);
-        return !!on;
-    },
     async newTab({url}) {
-        if (!browsing) { await launchBrowsing(); return; }
-        await browsing.session.newTab(url || 'about:blank');
+        if (!browsing) return launchBrowsing(url);
+        openInProfile(PROFILE, url || 'about:blank');
     },
     async reset() {
         await stopBrowsing();
@@ -160,9 +157,8 @@ const rpc = {
         broadcast({t: 'toast', kind: 'ok', text: 'Profile reset. Starting a clean Chrome…'});
         await launchBrowsing();
     },
-    clear() { browsing?.session.clear(); },
-    async reloadTab({targetId}) { await browsing?.session.reloadTab(targetId); },
-    setRecording({on}) { browsing?.session.setRecording(on); return !!on; },
+    clear() { engine.clear(); },
+    setRecording({on}) { engine.setRecording(on); return !!on; },
 };
 
 ui = await createUiServer({
@@ -174,8 +170,8 @@ ui = await createUiServer({
     },
     onConnect: send => send({
         t: 'init',
-        records: browsing ? browsing.session.records().map(summary) : [],
-        groups: browsing?.session.groupList() ?? [],
+        records: engine.records().map(summary),
+        groups: engine.groupList(),
         rules: store.rules(),
         chrome: chromeInfo(),
     }),
@@ -203,6 +199,7 @@ async function shutdown() {
     store.flush();
     try { fs.rmSync(INSTANCE, {force: true}); } catch { /* ignore */ }
     await Promise.allSettled([stopBrowsing(), uiWindow?.chrome.close()]);
+    engine.stop();
     ui.close();
     process.exit(0);
 }
