@@ -30,6 +30,8 @@ chmod +x "$HOME/.local/bin/reqmod"
 
 mkdir -p "$DATA/icons/hicolor/scalable/apps" "$DATA/applications"
 cp "$ROOT/assets/reqmod.svg" "$DATA/icons/hicolor/scalable/apps/reqmod.svg"
+cp "$ROOT/assets/reqmod-browser.svg" "$DATA/icons/hicolor/scalable/apps/reqmod-browser.svg"
+sed "s|@BIN@|$HOME/.local/bin/reqmod|" "$ROOT/assets/reqmod-browser.desktop" > "$DATA/applications/reqmod-browser.desktop"
 sed "s|@BIN@|$HOME/.local/bin/reqmod|" "$ROOT/assets/reqmod.desktop" > "$DATA/applications/reqmod.desktop"
 update-desktop-database "$DATA/applications" 2>/dev/null || true
 gtk-update-icon-cache -q "$DATA/icons/hicolor" 2>/dev/null || true

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ReqMod Browser
+Comment=Chrome window opened by ReqMod
+Exec=@BIN@
+Icon=reqmod-browser
+NoDisplay=true
+StartupWMClass=reqmod-browser
