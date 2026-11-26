@@ -118,8 +118,8 @@
             <div class="htitle" class:first={i === 0}>{title}<span class="cnt">{headerRows(h).length}</span></div>
             {#each rows as [k, v]}
               {@const m = marks[k.toLowerCase()]}
-              <dt class:mk={m} class:rm={m === 'removed'}>{k}</dt>
-              <dd class:rm={m === 'removed'}><span class="v">{v}</span>{#if m}<span class="mtag" title="Changed by a rule">{m}</span>{/if}</dd>
+              <dt class:mk={m} class:rm={m === 'removed'} title={m ? `${m[0].toUpperCase()}${m.slice(1)} by a rule` : undefined}>{k}</dt>
+              <dd class:rm={m === 'removed'}><span class="v">{v}</span></dd>
             {:else}<div class="none">None</div>{/each}
           {/each}
         </dl>
@@ -172,7 +172,6 @@
   dt { color: var(--k); padding-right: 16px; overflow-wrap: anywhere; }
   dt.mk { box-shadow: inset 2px 0 var(--mod); padding-left: 8px; }
   .rm .v, dt.rm { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--mut) 60%, transparent); color: var(--dim); }
-  .mtag { margin-left: 8px; font: 600 10px var(--font); letter-spacing: 0.02em; color: var(--mod); opacity: 0.85; }
   dd { margin: 0; color: var(--txt); overflow-wrap: anywhere; }
   .none { grid-column: 1 / -1; padding: 5px 0; color: var(--dim); font-family: var(--font); }
 </style>
