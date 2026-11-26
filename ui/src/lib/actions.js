@@ -1,7 +1,8 @@
-// User actions shared by the inspector, list shortcuts and command bar.
+// User actions shared by the list, the details pane, menus and the command bar.
 import {call} from './api.js';
 import {st, toast, byKey} from './store.svelte.js';
 import {newRuleFrom} from './rules.js';
+import {makePreset} from '$shared/presets.js';
 
 export const run = (m, p) => call(m, p).catch(e => { toast(e.message, 'error'); throw e; });
 
@@ -16,35 +17,80 @@ export async function loadDetail(key, {fresh = false} = {}) {
 }
 export const forgetDetail = key => detailCache.delete(key);
 
-export async function editResponse(key) {
+const PRESETS = new Set(['fail', 'delay', 'empty', 'block']);
+
+// Opens the rule editor for a request. Nothing is saved until the user saves.
+// focus: 'body' | 'status' | 'header' | 'fail' | 'delay' | 'empty' | 'block'
+export async function openEditor(key, focus = 'body') {
     const rec = byKey(key);
-    if (!rec) return;
+    if (!rec || rec.protected) return;
     try {
         const d = await loadDetail(key);
-        const existing = rec.modifiedBy.length === 1 ? st.rules.find(r => r.id === rec.modifiedBy[0]) : null;
-        st.editor = existing
-            ? {rule: clone(existing), isNew: false, source: d}
-            : {rule: newRuleFrom(d.detail, d.postData), isNew: true, source: d};
+        const req = {method: d.detail.method, url: d.detail.url, postData: d.postData ?? undefined};
+        const existing = focus === 'body' && rec.modifiedBy.length === 1 ? st.rules.find(r => r.id === rec.modifiedBy[0]) : null;
+        let rule;
+        if (existing) rule = clone(existing);
+        else if (PRESETS.has(focus)) rule = makePreset(focus, req);
+        else rule = newRuleFrom(d.detail, d.postData);
+        st.page = 'traffic';
+        st.selectedKey = key;
+        st.editor = {rule, isNew: !existing, source: d, focus};
     } catch (e) {
         toast(e.message, 'error');
     }
 }
+export const editResponse = key => openEditor(key, 'body');
 
 export function editRule(rule) {
-    st.editor = {rule: clone(rule), isNew: false, source: null};
-}
-
-export async function preset(kind, key) {
-    try {
-        const rule = await call('preset', {kind, key});
-        toast(`Rule “${rule.name}” added. Reload the page to see it.`);
-    } catch (e) {
-        toast(e.message, 'error');
-    }
+    st.editor = {rule: clone(rule), isNew: false, source: null, focus: null};
 }
 
 export function toggleRule(rule) {
     return run('toggleRule', {id: rule.id, enabled: !rule.enabled});
+}
+
+const sq = s => String(s).replace(/'/g, "'\\''");
+export async function copyCurl(key) {
+    try {
+        const d = await loadDetail(key);
+        const parts = [`curl '${sq(d.detail.url)}'`];
+        if (d.detail.method !== 'GET') parts.push(`-X ${d.detail.method}`);
+        for (const [k, v] of Object.entries(d.detail.reqHeaders || {}).sort(([a], [b]) => a.localeCompare(b))) parts.push(`-H '${sq(k)}: ${sq(v)}'`);
+        if (d.postData) parts.push(`--data-raw '${sq(d.postData)}'`);
+        await navigator.clipboard.writeText(parts.join(' \\\n  '));
+        toast('Copied as cURL');
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+export async function copyUrl(key) {
+    const rec = byKey(key);
+    if (!rec) return;
+    await navigator.clipboard.writeText(rec.url).catch(() => {});
+    toast('URL copied');
+}
+
+// Items for right-click on a row and for the Modify ▾ menu
+export function requestMenuItems(rec, {withCopy = true} = {}) {
+    const locked = !!rec.protected;
+    const ed = focus => () => openEditor(rec.key, focus);
+    const items = [
+        ...(locked ? [{note: `Protected · ${rec.protected}`}] : []),
+        {label: 'Change response…', hint: 'E', disabled: locked, run: ed('body')},
+        {label: 'Change status code…', disabled: locked, run: ed('status')},
+        {label: 'Add / remove header…', disabled: locked, run: ed('header')},
+        {sep: true},
+        {label: 'Make it fail (500)', disabled: locked, run: ed('fail')},
+        {label: 'Slow it down (3 s)', disabled: locked, run: ed('delay')},
+        {label: 'Return empty data', disabled: locked, run: ed('empty')},
+        {label: 'Block it', disabled: locked, run: ed('block')},
+    ];
+    if (withCopy) {
+        items.push({sep: true},
+            {label: 'Show only this site', sub: rec.groupHost || undefined, disabled: !rec.groupHost, run: () => { st.focus = rec.groupHost; }},
+            {label: 'Copy as cURL', run: () => copyCurl(rec.key)},
+            {label: 'Copy URL', run: () => copyUrl(rec.key)});
+    }
+    return items;
 }
 
 function clone(x) {

@@ -2,7 +2,8 @@
   import {st, R, collapsed} from '../lib/store.svelte.js';
   import {layout, range} from '../lib/virtual.js';
   import {statusClass, statusText, ms, bytes, clock, hostPath} from '../lib/fmt.js';
-  import {editResponse} from '../lib/actions.js';
+  import {editResponse, requestMenuItems} from '../lib/actions.js';
+  import {openMenu} from '../lib/menus.js';
   import {call} from '../lib/api.js';
   import {toast} from '../lib/store.svelte.js';
 
@@ -10,28 +11,14 @@
   const FILTERS = [
     ['all', 'All', () => true],
     ['api', 'API', r => r.kind === 'api' || r.kind === 'graphql'],
-    ['doc', 'Docs', r => r.kind === 'doc'],
-    ['assets', 'Assets', r => ['js', 'css', 'media', 'other'].includes(r.kind)],
     ['errors', 'Errors', r => !!r.error || r.status >= 400],
-    ['modified', 'Rule applied', r => r.modifiedBy.length > 0],
+    ['modified', '✓ Changed', r => r.modifiedBy.length > 0],
   ];
   const COUNTED = new Set(['errors', 'modified']);
 
   const COLS = [['method', 'Method'], ['name', 'Name'], ['status', 'Status'], ['duration', 'Time']];
-  // Newest first by default, like a live log
-  let sortKey = $state('startedAt');
-  let sortDir = $state(-1);
-  const isDefaultSort = $derived(sortKey === 'startedAt' && sortDir === -1);
-  function sortBy(k) {
-    if (sortKey === k) {
-      if (sortDir === 1 || k === 'startedAt') sortDir = -sortDir;
-      else { sortKey = 'startedAt'; sortDir = -1; }   // third click returns to newest-first
-    } else { sortKey = k; sortDir = k === 'name' || k === 'method' ? 1 : -1; }
-  }
-  const cmp = (a, b) => {
-    const x = a[sortKey] ?? -1, y = b[sortKey] ?? -1;
-    return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sortDir;
-  };
+  const newestFirst = (a, b) => b.startedAt - a.startedAt;
+  const inFocus = r => !st.focus || r.groupHost === st.focus;
 
   const textPred = $derived.by(() => {
     const q = st.text.trim().toLowerCase();
@@ -43,7 +30,7 @@
   const counts = $derived.by(() => {
     const c = Object.fromEntries(FILTERS.map(([k]) => [k, 0]));
     for (const r of R.list) {
-      if (!textPred(r)) continue;
+      if (!textPred(r) || !inFocus(r)) continue;
       for (const [k, , f] of FILTERS) if (f(r)) c[k]++;
     }
     return c;
@@ -53,7 +40,7 @@
     const pred = FILTERS.find(f => f[0] === st.kind)[2];
     const byGroup = new Map();
     for (const r of R.list) {
-      if (!pred(r) || !textPred(r)) continue;
+      if (!pred(r) || !textPred(r) || !inFocus(r)) continue;
       const g = r.group ?? 0;
       if (!byGroup.has(g)) byGroup.set(g, []);
       byGroup.get(g).push(r);
@@ -61,7 +48,7 @@
     const out = [];
     for (const g of [...byGroup.keys()].sort((a, b) => b - a)) {
       const rows = byGroup.get(g);
-      rows.sort(cmp);
+      rows.sort(newestFirst);
       const meta = R.groups[g];
       out.push({head: true, g, meta, count: rows.length});
       const pageHost = meta ? hostPath(meta.url).host : null;
@@ -136,9 +123,7 @@
 
 <div class="cols" role="row">
   {#each COLS as [k, label]}
-    <button class="c c-{k}" class:sorted={sortKey === k} onclick={() => sortBy(k)} role="columnheader">
-      {label}{#if sortKey === k && !isDefaultSort}<span class="arr">{sortDir > 0 ? '▲' : '▼'}</span>{/if}
-    </button>
+    <span class="c c-{k}" role="columnheader">{label}</span>
   {/each}
 </div>
 
@@ -176,7 +161,8 @@
           {@const r = it.rec}
           <div class="row" class:sel={st.selectedKey === r.key} class:failed={r.error || r.status >= 400}
                style:top="{top}px" role="row" aria-selected={st.selectedKey === r.key} title={`${r.method} ${r.url}`}
-               tabindex="-1" onclick={() => select(r.key)} ondblclick={() => editResponse(r.key)} onkeydown={() => {}}>
+               tabindex="-1" onclick={() => select(r.key)} ondblclick={() => editResponse(r.key)} onkeydown={() => {}}
+               oncontextmenu={e => { e.preventDefault(); select(r.key); openMenu(e, requestMenuItems(r), {minWidth: 250}); }}>
             <span class="c c-method"><span class="mp meth-{r.method}">{r.method}</span></span>
             <span class="c c-name">
               <span class="nm">{r.name}</span>
@@ -198,8 +184,7 @@
 </div>
 
 <div class="status">
-  <span>{total.n} request{total.n === 1 ? "" : "s"}</span>{#if total.size}<span class="sep">·</span><span>{bytes(total.size)} transferred</span>{/if}
-  {#if st.kind !== 'all' || st.text}<span class="sep">·</span><span>{R.list.length} total</span>{/if}
+  <span>{total.n} request{total.n === 1 ? "" : "s"}{#if total.n !== R.list.length}<span class="dim"> of {R.list.length}</span>{/if}</span>
 </div>
 
 <style>
@@ -222,7 +207,6 @@
   .cols, .row { display: grid; grid-template-columns: 70px minmax(120px, 1fr) 64px 64px; }
   .cols { flex: none; height: 28px; padding: 0 6px; border-bottom: 1px solid var(--line); }
   .cols .c { border: 0; background: none; text-align: left; padding: 0 8px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 4px; }
-  .cols .c:hover, .cols .c.sorted { color: var(--mut); }
   .cols .c.c-duration { justify-content: flex-end; }
   .arr { font-size: 8px; }
 
