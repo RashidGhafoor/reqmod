@@ -69,3 +69,17 @@ export function previewMatch(rule, rec) {
     if (graphqlOperation && !(rec.kind === 'graphql' && rec.name.replace(/ \+\d+$/, '') === graphqlOperation)) return false;
     return matches({...rule, match: rest}, {method: rec.method, url: rec.url, dest: DEST_OF_KIND[rec.kind] || 'script'});
 }
+
+export function ruleSentence(rule) {
+    const when = matchSummary(rule) === 'Every request' ? 'every request on every site' : matchSummary(rule);
+    return `WHEN ${when} → THEN ${changeSummary(rule).join(' · ')}`;
+}
+
+export function timeAgo(t) {
+    if (!t) return null;
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 60) return 'just now';
+    if (s < 3600) return `${Math.round(s / 60)} min ago`;
+    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    return `${Math.round(s / 86400)} d ago`;
+}
