@@ -172,11 +172,13 @@ const rpc = {
         openInProfile(PROFILE, url || 'about:blank', browsing.env);
     },
     async reset() {
+        // reopen the page the user was on, just with a clean profile
+        const lastUrl = engine.groups.get(engine.lastGroup)?.url ?? null;
         await stopBrowsing();
         resetProfile(PROFILE);
         log('profile.reset');
         broadcast({t: 'toast', kind: 'ok', text: 'Profile reset. Starting a clean Chrome…'});
-        await launchBrowsing();
+        await launchBrowsing(lastUrl || undefined);
     },
     clear() { engine.clear(); },
     openLogs() { spawn('xdg-open', [log.dir], {stdio: 'ignore', detached: true}).on('error', () => {}).unref(); },
