@@ -18,8 +18,8 @@ Nothing is attached to the browser. Traffic goes through a small local proxy tha
 
 | File | For |
 |---|---|
-| `ReqMod-0.2.0-mac.zip` | macOS (Apple Silicon and Intel) |
-| `reqmod_0.2.0_amd64.deb` | Ubuntu / Debian (64-bit) |
+| `ReqMod-@VERSION@-mac.zip` | macOS (Apple Silicon and Intel) |
+| `reqmod_@VERSION@_amd64.deb` | Ubuntu / Debian (64-bit) |
 
 **Both need Google Chrome installed.**
 
@@ -28,7 +28,7 @@ Nothing is attached to the browser. Traffic goes through a small local proxy tha
 ## Install on macOS
 
 1. Install **Google Chrome** if it isn't installed already.
-2. Double-click **ReqMod-0.2.0-mac.zip** to unzip it.
+2. Double-click **ReqMod-@VERSION@-mac.zip** to unzip it.
 3. Drag **ReqMod.app** into **Applications**.
 4. The app isn't signed with an Apple developer ID, so allow it once. In Terminal:
    ```bash
@@ -56,7 +56,7 @@ cat ~/.local/share/reqmod/logs/reqmod.log
 1. Install **Google Chrome** if it isn't installed already.
 2. In a terminal, in the folder with the file:
    ```bash
-   sudo apt install ./reqmod_0.2.0_amd64.deb
+   sudo apt install ./reqmod_@VERSION@_amd64.deb
    ```
 3. Open **ReqMod** from the app grid, or run `reqmod`, then click **Launch Chrome**.
 

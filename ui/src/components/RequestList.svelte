@@ -170,6 +170,7 @@
                oncontextmenu={e => { e.preventDefault(); select(r.key); openMenu(e, requestMenuItems(r), {minWidth: 250}); }}>
             <span class="c c-method"><span class="mp meth-{r.method}">{r.method}</span></span>
             <span class="c c-name">
+              {#if r.resend}<span class="rs" title="Sent again from ReqMod">↻</span>{/if}
               <span class="nm">{r.name}</span>
               {#if it.pageHost && r.host !== it.pageHost}<span class="hp">{r.host}</span>{/if}
               {#if r.protected}<span class="prot" title="Protected: rules never change this ({r.protected})">
@@ -239,6 +240,7 @@
   .nm { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
   .hp { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
   .prot { color: var(--dim); display: inline-flex; flex: none; }
+  .rs { color: var(--acc); font-size: 12px; flex: none; }
   .rule { display: inline-flex; align-items: center; gap: 4px;
     margin-left: auto; flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
     font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--mod-soft); color: var(--mod);

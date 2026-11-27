@@ -357,3 +357,27 @@ test('details show the request body actually sent, plus the original when a rule
     assert.equal(b.originalPostData, '{"n":1}', 'original body');
     store.remove('sb');
 });
+
+test('resend: sends one edited request without rules and records the result', async () => {
+    rule('rs', {pathContains: '/echo-body'}, {request: {bodyPatch: [{op: 'replace', path: '/n', value: 999}]}});
+    engine.clear();
+    await viaProxy(`https://localhost:${httpsPort}/page?r`, {headers: {'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate'}});
+    await settle();
+    const page = rec('/page?r');
+    const key = await engine.resend({
+        fromKey: page.key, method: 'POST', url: `https://localhost:${httpsPort}/echo-body`,
+        headers: [['Content-Type', 'application/json'], ['X-Try', 'yes'], ['Content-Length', '999']], body: '{"n":1}',
+    });
+    await settle();
+    const r = engine.recs.get(key);
+    assert.equal(r.resend, true);
+    assert.equal(r.status, 200);
+    assert.equal(r.group, page.group, 'shown under the same page load');
+    assert.equal((await engine.getBody(key)).body, '{"n":1}', 'rules not applied; body sent as typed');
+    assert.equal(seenHeaders['x-try'], 'yes');
+    assert.deepEqual(r.modifiedBy, []);
+    const bad = await engine.resend({method: 'GET', url: 'http://127.0.0.1:1/x', headers: [], body: ''});
+    await settle();
+    assert.ok(engine.recs.get(bad).error, 'unreachable server is recorded as an error');
+    store.remove('rs');
+});

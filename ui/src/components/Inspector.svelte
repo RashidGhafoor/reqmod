@@ -4,6 +4,10 @@
   import {openMenu} from '../lib/menus.js';
   import {statusClass, statusText, ms, bytes, KIND_LABEL} from '../lib/fmt.js';
   import BodyView from './BodyView.svelte';
+  import CodeEditor from './CodeEditor.svelte';
+  import HeaderRows from './HeaderRows.svelte';
+  import {call} from '../lib/api.js';
+  import {toast} from '../lib/store.svelte.js';
   import {parseGraphql, formatGraphql, queryFieldDiff, displayName} from '../lib/rules.js';
 
   let tab = $state('response');
@@ -30,6 +34,53 @@
       .catch(e => { if (seq === reqSeq) { error = e.message; data = null; } })
       .finally(() => { if (seq === reqSeq) loading = false; });
   });
+
+  // ---- Edit & resend: send this one request again with edits (no rules) ----
+  let resend = $state(null);   // {gql, query, vars, body, headers: [{name, value}]}
+  let sending = $state(false);
+  $effect(() => { st.selectedKey; resend = null; });
+  function startResend() {
+    const gql = parseGraphql(data.postData);
+    const pretty = t => { try { return JSON.stringify(JSON.parse(t), null, 2); } catch { return t ?? ''; } };
+    resend = {
+      gql: !!gql,
+      query: gql ? formatGraphql(gql.query) : '',
+      vars: gql ? JSON.stringify(gql.variables, null, 2) : '',
+      body: gql ? '' : pretty(data.postData),
+      headers: Object.entries(data.detail.reqHeaders || {})
+        .filter(([k]) => !/^(host|content-length|connection|proxy-connection)$/i.test(k))
+        .map(([name, value]) => ({name, value: String(value)})),
+    };
+  }
+  async function sendResend() {
+    let body = resend.body;
+    if (resend.gql) {
+      let vars;
+      try { vars = JSON.parse(resend.vars || '{}'); } catch { toast('Variables must be valid JSON', 'error'); return; }
+      let doc = {};
+      try { doc = JSON.parse(data.postData) || {}; } catch { doc = {}; }
+      doc.query = resend.query;
+      doc.variables = vars;
+      if (doc.extensions?.persistedQuery) { delete doc.extensions.persistedQuery; if (!Object.keys(doc.extensions).length) delete doc.extensions; }
+      body = JSON.stringify(doc);
+    } else {
+      try { body = JSON.stringify(JSON.parse(body)); } catch { /* not JSON: send as typed */ }
+    }
+    sending = true;
+    try {
+      const key = await call('resend', {fromKey: rec.key, method: rec.method, url: rec.url, body,
+        headers: resend.headers.filter(h => h.name.trim()).map(h => [h.name.trim(), h.value])});
+      resend = null;
+      st.selectedKey = key;
+      tab = 'response';
+    } catch (e) { toast(e.message, 'error'); }
+    finally { sending = false; }
+  }
+  function onResendKey(e) {
+    if (!resend) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); sendResend(); }
+    if (e.key === 'Escape' && !st.menu && !st.confirm) { e.preventDefault(); resend = null; }
+  }
 
   const changedBy = $derived(rec ? rec.modifiedBy.map(id => st.rules.find(r => r.id === id)).filter(Boolean) : []);
   function openRules(e) {
@@ -71,6 +122,8 @@
 
 </script>
 
+<svelte:window onkeydown={onResendKey} />
+
 {#if !rec}
   <div class="empty">
     <h3>Select a request</h3>
@@ -80,6 +133,7 @@
   <div class="hd">
     <div class="t">
       <span class="name">{rec.name}</span>
+      {#if rec.resend}<span class="ptag" title="Sent again from ReqMod (rules not applied)">↻ resent</span>{/if}
       {#if rec.modifiedBy.length}<button class="rtag" title="Changed by: {ruleNames.join(', ')}" onclick={openRules}><svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{rec.modifiedBy.length}</button>{/if}
       {#if rec.protected}<span class="ptag">Protected · {rec.protected}</span>{/if}
     </div>
@@ -127,10 +181,34 @@
           <div class="fill"><BodyView text={data.body} base64={data.base64} mime={rec.mime} original={responseBase} markKeys={responseBase == null ? addedFields : []} emptyLabel={rec.error ? 'The request failed, so there is no body.' : 'This response has no body.'} /></div>
         </div>
       {/if}
+    {:else if tab === 'request' && resend}
+      <div class="stack resend">
+        <div class="rbar"><b>Edit &amp; resend</b><span class="dim">sent from ReqMod · rules don’t apply · the page won’t see the response</span></div>
+        <details class="hdrs">
+          <summary>Headers <span class="cnt">{resend.headers.length}</span></summary>
+          <div class="hrows scroll"><HeaderRows bind:rows={resend.headers} /></div>
+        </details>
+        {#if resend.gql}
+          <div class="gql fill">
+            <div class="glabel">Query</div>
+            <div class="gq"><CodeEditor bind:value={resend.query} /></div>
+            <div class="glabel">Variables</div>
+            <div class="gv"><CodeEditor bind:value={resend.vars} json /></div>
+          </div>
+        {:else}
+          <div class="fill"><CodeEditor bind:value={resend.body} json /></div>
+        {/if}
+        <div class="rfoot">
+          <span class="sp"></span>
+          <button class="btn" onclick={() => (resend = null)}>Cancel <kbd>Esc</kbd></button>
+          <button class="btn primary" onclick={sendResend} disabled={sending}>{sending ? 'Sending…' : 'Send'} <kbd class="k">Ctrl ↵</kbd></button>
+        </div>
+      </div>
     {:else if tab === 'request'}
       {@const gql = parseGraphql(data.postData)}
       {@const ogql = parseGraphql(data.originalPostData)}
       <div class="stack">
+        <div class="rbar"><span class="sp"></span><button class="btn sm" onclick={startResend} title="Change this request and send it once, without creating a rule">↻ Edit &amp; resend</button></div>
         {#if gql}
           <div class="gql fill">
             <div class="glabel">Query</div>
@@ -196,6 +274,13 @@
   .stack > .fill:not(.gql) > :global(*) { position: absolute; inset: 0; }
   .stack > .gql.fill { display: grid; grid-template-rows: auto minmax(0, 3fr) auto minmax(0, 1fr); gap: 6px; }
   .cmp { font-size: 11.5px; flex: none; }
+  .rbar { display: flex; align-items: center; gap: 10px; flex: none; font-size: 12px; }
+  .rbar .dim { font-size: 11.5px; }
+  .hdrs { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .hdrs summary { padding: 6px 10px; font-size: 11.5px; color: var(--mut); cursor: pointer; user-select: none; }
+  .hrows { max-height: 220px; padding: 8px 10px; border-top: 1px solid var(--line); }
+  .rfoot { display: flex; align-items: center; gap: 8px; flex: none; }
+  .rfoot .k { margin-left: 2px; background: transparent; border-color: color-mix(in srgb, var(--acc-ink) 35%, transparent); color: var(--acc-ink); }
   .raw { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
   .raw summary { padding: 6px 10px; font-size: 11.5px; color: var(--mut); cursor: pointer; user-select: none; }
   .raw pre { margin: 0; padding: 8px 10px; max-height: 180px; overflow: auto; font-size: 11px; white-space: pre-wrap; word-break: break-all; color: var(--mut); border-top: 1px solid var(--line); }

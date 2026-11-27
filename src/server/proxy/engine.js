@@ -88,7 +88,7 @@ function kindOf(dest, gql, mime) {
 }
 
 const SUMMARY_KEYS = ['key', 'group', 'method', 'url', 'host', 'path', 'name', 'kind', 'status', 'statusText',
-    'mime', 'size', 'startedAt', 'duration', 'error', 'modifiedBy', 'fromCache', 'protected', 'groupHost'];
+    'mime', 'size', 'startedAt', 'duration', 'error', 'modifiedBy', 'fromCache', 'protected', 'groupHost', 'resend'];
 export const summary = rec => Object.fromEntries(SUMMARY_KEYS.map(k => [k, rec[k]]));
 
 export class ProxyEngine extends EventEmitter {
@@ -189,6 +189,62 @@ export class ProxyEngine extends EventEmitter {
             else { out.body = buf.toString('base64'); out.base64 = true; }
         }
         return out;
+    }
+
+    // ---- Edit & resend --------------------------------------------------------
+
+    // Sends one request from ReqMod itself (rules are not applied) and lists the
+    // result next to the request it came from. Resolves with the new record's key.
+    resend({fromKey, method, url, headers = [], body = ''}) {
+        let u;
+        try { u = new URL(url); } catch { return Promise.reject(new Error('Invalid URL')); }
+        if (!['http:', 'https:'].includes(u.protocol)) return Promise.reject(new Error('Only http and https can be resent'));
+        const from = fromKey ? this.recs.get(fromKey) : null;
+        const payload = Buffer.from(body || '', 'utf8');
+        const skip = new Set([...HOP_BY_HOP, 'host', 'content-length', 'transfer-encoding']);
+        const list = headers.filter(([k]) => k && !skip.has(String(k).toLowerCase())).map(([k, v]) => [String(k), String(v)]);
+        list.unshift(['Host', u.host]);
+        if (payload.length || !['GET', 'HEAD'].includes(method)) list.push(['Content-Length', String(payload.length)]);
+        const postText = payload.length ? payload.toString('utf8') : undefined;
+        const gql = graphqlInfo(method, u.href, postText);
+        let name;
+        try { name = gql ? gql.operation : describe({method, url: u.href, postData: postText}); } catch { name = u.href; }
+        const group = from?.group ?? this.lastGroup;
+        const rec = {
+            key: `p${++this.seq}`, group, groupHost: from?.groupHost ?? this.groups.get(group)?.host ?? null,
+            method, url: u.href, host: u.host, path: u.pathname + u.search, name,
+            kind: from?.kind ?? kindOf(null, gql, null), status: null, statusText: '', mime: '', size: 0,
+            startedAt: Date.now(), duration: null, error: null, modifiedBy: [], fromCache: false, resend: true,
+            reqHeaders: toObj(list), resHeaders: null, reqBody: payload.length ? payload : null,
+        };
+        this.recs.set(rec.key, rec);
+        this._touch(rec);
+        this.log('resend', {method, url: shortUrl(u.href)});
+
+        return new Promise(resolve => {
+            const secure = u.protocol === 'https:';
+            const done = () => { rec.duration = Date.now() - rec.startedAt; this._touch(rec); resolve(rec.key); };
+            const upReq = (secure ? https : http).request({
+                host: this._resolve(u.hostname), port: Number(u.port) || (secure ? 443 : 80),
+                method, path: u.pathname + u.search, headers: flat(list), setHost: false,
+                agent: this.agents[secure ? 'https' : 'http'],
+                ...(secure ? {servername: net.isIP(u.hostname) ? undefined : u.hostname, ca: this.upstreamCA} : {}),
+            });
+            upReq.setTimeout(60000, () => upReq.destroy(new Error('Timed out after 60 s')));
+            upReq.on('error', e => { rec.error = e.code || e.message; done(); });
+            upReq.on('response', async up => {
+                const upHeaders = pairs(up.rawHeaders);
+                rec.status = up.statusCode;
+                rec.statusText = up.statusMessage || '';
+                rec.mime = (headerOf(upHeaders, 'content-type') || '').split(';')[0].trim();
+                rec.resHeaders = toObj(upHeaders);
+                const raw = await readAll(up).catch(() => Buffer.alloc(0));
+                rec.size = raw.length;
+                this._storeBody(rec, raw, headerOf(upHeaders, 'content-encoding'));
+                done();
+            });
+            upReq.end(payload);
+        });
     }
 
     // ---- CONNECT / TLS ----------------------------------------------------

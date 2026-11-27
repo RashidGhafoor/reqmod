@@ -196,6 +196,10 @@ const rpc = {
         await launchBrowsing(lastUrl || undefined);
     },
     clear() { engine.clear(); },
+    resend({fromKey, method, url, headers, body}) {
+        if (!method || !url) throw new Error('Nothing to send');
+        return engine.resend({fromKey, method: String(method).toUpperCase(), url, headers: Array.isArray(headers) ? headers : [], body});
+    },
     openLogs() { spawn(openCommand(), [log.dir], {stdio: 'ignore', detached: true}).on('error', () => {}).unref(); },
 };
 

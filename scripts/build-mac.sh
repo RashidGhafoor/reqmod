@@ -90,4 +90,4 @@ rm -f "$OUT"
 echo "Built $OUT ($(du -h "$OUT" | cut -f1))"
 
 # Install notes next to the build
-cp "$ROOT/assets/README-dist.md" "$ROOT/dist/README.md"
+sed "s/@VERSION@/$VERSION/g" "$ROOT/assets/README-dist.md" > "$ROOT/dist/README.md"
