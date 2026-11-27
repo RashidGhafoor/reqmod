@@ -140,9 +140,8 @@
 {#snippet resendBar()}
   <div class="rfoot">
     <span class="dim">Edited</span>
-    <span class="sp"></span>
-    <button class="btn ghost" onclick={resetDraft}>Reset</button>
-    <button class="btn primary" onclick={sendDraft} disabled={sending} title="Send this edited request once (rules don’t apply)">{sending ? 'Sending…' : '↻ Resend'} <kbd class="k">Ctrl ↵</kbd></button>
+    <button class="btn ghost sm" onclick={resetDraft}>Reset</button>
+    <button class="btn primary sm" onclick={sendDraft} disabled={sending} title="Send this edited request once (rules don’t apply)">{sending ? 'Sending…' : '↻ Resend'}</button>
   </div>
 {/snippet}
 
@@ -305,7 +304,8 @@
   .hx { opacity: 0; border: 0; background: none; color: var(--dim); font-size: 10px; padding: 4px 6px; border-radius: 5px; flex: none; }
   dd.ed:hover .hx, .hx:focus { opacity: 1; }
   .hx:hover { color: var(--bad); }
-  .rfoot { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--acc) 35%, transparent); border-radius: 8px; background: var(--acc-soft); font-size: 12px; }
+  .rfoot { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 3px 3px 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 11.5px; box-shadow: var(--shadow); }
+  .rfoot .btn { border-radius: 999px; }
   .nobody { display: flex; align-items: center; justify-content: center; }
   .rfoot .k { margin-left: 2px; background: transparent; border-color: color-mix(in srgb, var(--acc-ink) 35%, transparent); color: var(--acc-ink); }
   .raw { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
