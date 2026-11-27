@@ -10,6 +10,8 @@ It opens its own Chrome window, separate from your everyday Chrome and with its 
 - set the status code
 - slow requests down, or block them
 
+You can also take any captured request, edit its body or headers, and send it once more with **Edit & resend**, without creating a rule.
+
 Rules apply from the next request, and the requests they change are highlighted.
 
 Nothing is attached to the browser. Traffic goes through a small local proxy that only ReqMod's Chrome trusts, so human-verification checks keep working.
