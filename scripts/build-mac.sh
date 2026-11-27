@@ -41,10 +41,16 @@ cp "$NODE_X64" "$RES/node/node-x64"
 
 cat > "$APPDIR/MacOS/ReqMod" <<'SH'
 #!/bin/sh
-# Picks the bundled Node for this Mac's chip, then starts ReqMod.
+# Starts ReqMod in the background with the bundled Node for this Mac's chip,
+# then exits at once so macOS doesn't wait on it ("not responding").
+# Opening the app again just focuses the running ReqMod window.
 HERE="$(cd "$(dirname "$0")/../Resources" && pwd)"
 case "$(uname -m)" in arm64) NODE="$HERE/node/node-arm64" ;; *) NODE="$HERE/node/node-x64" ;; esac
-exec "$NODE" "$HERE/app/src/server/main.js" "$@"
+LOGDIR="$HOME/.local/share/reqmod/logs"
+mkdir -p "$LOGDIR"
+echo "--- $(date) launch ($(uname -m), macOS $(sw_vers -productVersion 2>/dev/null))" >> "$LOGDIR/launcher.log"
+nohup "$NODE" "$HERE/app/src/server/main.js" "$@" >> "$LOGDIR/launcher.log" 2>&1 < /dev/null &
+exit 0
 SH
 chmod 755 "$APPDIR/MacOS/ReqMod" "$RES/node/node-arm64" "$RES/node/node-x64"
 
