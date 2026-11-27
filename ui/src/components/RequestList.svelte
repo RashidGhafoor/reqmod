@@ -21,7 +21,9 @@
   const COLS = [['method', 'Method'], ['name', 'Name'], ['status', 'Status'], ['duration', 'Time']];
   const newestFirst = (a, b) => b.startedAt - a.startedAt;
   // One site at a time; before any page has loaded there is no site yet
-  const inFocus = r => !st.focus || r.groupHost === st.focus;
+  // saved requests open on the Saved page only; they never show in Traffic
+  const trafficCount = $derived(R.list.reduce((n, r) => n + (r.saved ? 0 : 1), 0));
+  const inFocus = r => !r.saved && (!st.focus || r.groupHost === st.focus);
 
   const textPred = $derived.by(() => {
     const q = st.text.trim().toLowerCase();
@@ -120,7 +122,7 @@
     {/each}
   </div>
   <span class="sp"></span>
-  <button class="clear" onclick={() => call('clear').catch(e => toast(e.message, 'error'))} disabled={!R.list.length} title="Remove every request from the list (Ctrl+L). Rules are not affected.">
+  <button class="clear" onclick={() => call('clear').catch(e => toast(e.message, 'error'))} disabled={!trafficCount} title="Remove every request from the list (Ctrl+L). Rules are not affected.">
     <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4 4.25l.6 8.4a1 1 0 0 0 1 .93h4.8a1 1 0 0 0 1-.93l.6-8.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
     Clear list
   </button>
@@ -136,7 +138,7 @@
 <div class="list scroll" bind:this={scroller} bind:clientHeight={viewport} onscroll={() => (scrollTop = scroller.scrollTop)} tabindex="0" onkeydown={onKey} role="grid" aria-label="Requests">
   {#if items.length === 0}
     <div class="empty">
-      {#if R.list.length === 0}
+      {#if trafficCount === 0}
         {#if st.chrome.state === 'running'}
           <h3>Waiting for traffic</h3>
           <p>Browse in ReqMod’s Chrome window and requests show up here, newest first.</p>
@@ -190,7 +192,7 @@
 </div>
 
 <div class="status">
-  <span>{total.n} request{total.n === 1 ? "" : "s"}{#if total.n !== R.list.length}<span class="dim">{` of ${R.list.length}`}</span>{/if}</span>
+  <span>{total.n} request{total.n === 1 ? "" : "s"}{#if total.n !== trafficCount}<span class="dim">{` of ${trafficCount}`}</span>{/if}</span>
 </div>
 
 <style>

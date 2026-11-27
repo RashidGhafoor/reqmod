@@ -51,7 +51,7 @@ export async function editRule(rule) {
     let source = null;
     let best = null;
     for (const rec of R.list) {
-        if (rec.protected || rec.status == null || !previewMatch(r, rec)) continue;
+        if (rec.saved || rec.protected || rec.status == null || !previewMatch(r, rec)) continue;
         if (!best || rec.startedAt > best.startedAt) best = rec;
     }
     if (best) {

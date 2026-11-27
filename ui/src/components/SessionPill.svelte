@@ -8,7 +8,7 @@
   // sites = hosts of page loads, newest first, with request counts
   const sites = $derived.by(() => {
     const counts = new Map();
-    for (const r of R.list) if (r.groupHost) counts.set(r.groupHost, (counts.get(r.groupHost) || 0) + 1);
+    for (const r of R.list) if (r.groupHost && !r.saved) counts.set(r.groupHost, (counts.get(r.groupHost) || 0) + 1);
     const latest = new Map();
     for (const g of Object.values(R.groups)) if (g.host) latest.set(g.host, Math.max(latest.get(g.host) || 0, g.id));
     return [...latest].sort((a, b) => b[1] - a[1]).map(([host]) => ({host, n: counts.get(host) || 0}));
