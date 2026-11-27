@@ -44,6 +44,7 @@
     let best = null;
     for (const r of R.list) {
       if (r.key === rec.key || r.modifiedBy.length || r.method !== rec.method || r.url !== rec.url || r.name !== rec.name) continue;
+      if (r.startedAt >= rec.startedAt) continue;   // only compare with what came before, so old entries never change
       if (r.status == null || r.error) continue;
       if (!best || r.startedAt > best.startedAt) best = r;
     }
