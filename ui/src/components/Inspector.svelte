@@ -233,14 +233,7 @@
       <div class="stack">
       <div class="headers scroll fillh">
         <dl class="hgrid">
-          <div class="htitle first">Response headers<span class="cnt">{headerRows(data.detail.resHeaders).length}</span></div>
-          {#each [...headerRows(data.detail.resHeaders), ...Object.entries(data.detail.removedHeaders?.res || {})] as [k, v]}
-            {@const m = resMarks[k.toLowerCase()]}
-            <dt class:mk={m} class:rm={m === 'removed'} title={m ? `${m[0].toUpperCase()}${m.slice(1)} by a rule` : undefined}>{k}</dt>
-            <dd class:rm={m === 'removed'}><span class="v">{v}</span></dd>
-          {:else}<div class="none">None</div>{/each}
-
-          <div class="htitle">Request headers<span class="cnt">{draft ? draft.headers.length : headerRows(data.detail.reqHeaders).length}</span>
+          <div class="htitle first">Request headers<span class="cnt">{draft ? draft.headers.length : headerRows(data.detail.reqHeaders).length}</span>
             {#if draft}<button class="hadd" title="Add a header" aria-label="Add a request header" onclick={() => draft.headers.push({name: '', value: ''})}>+</button>{/if}
           </div>
           {#if draft}
@@ -256,6 +249,13 @@
           {:else}
             {#each headerRows(data.detail.reqHeaders) as [k, v]}<dt>{k}</dt><dd><span class="v">{v}</span></dd>{/each}
           {/if}
+
+          <div class="htitle">Response headers<span class="cnt">{headerRows(data.detail.resHeaders).length}</span></div>
+          {#each [...headerRows(data.detail.resHeaders), ...Object.entries(data.detail.removedHeaders?.res || {})] as [k, v]}
+            {@const m = resMarks[k.toLowerCase()]}
+            <dt class:mk={m} class:rm={m === 'removed'} title={m ? `${m[0].toUpperCase()}${m.slice(1)} by a rule` : undefined}>{k}</dt>
+            <dd class:rm={m === 'removed'}><span class="v">{v}</span></dd>
+          {:else}<div class="none">None</div>{/each}
         </dl>
       </div>
       {#if edited}{@render resendBar()}{/if}
