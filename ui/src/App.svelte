@@ -98,7 +98,7 @@
       {:else if st.page === 'rules'}
         <div class="empty"><h3>Pick a rule to edit it</h3><p>Or create one with <b>+ New rule</b>.</p></div>
       {:else if st.page === 'saved' && !st.savedSel}
-        <div class="empty"><h3>Pick a saved request</h3><p>You can edit it and resend it, or turn it into a rule.</p></div>
+        <div class="empty"><h3>Pick a saved request</h3><p>It opens exactly as it was when you saved it.</p></div>
       {:else}
         <Inspector />
       {/if}
