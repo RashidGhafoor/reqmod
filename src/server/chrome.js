@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import {chromeBinary} from './platform.js';
 
 const BASE_ARGS = [
     '--no-first-run',
@@ -18,7 +19,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Chrome, whose traffic goes through ReqMod's proxy instead.
 // env: extra environment (e.g. HOME for a private certificate store);
 // stderrFile: append Chrome's own log output there.
-export async function launchChrome({profileDir, args = [], headless = false, debug = true, env = null, stderrFile = null, binary = process.env.REQMOD_CHROME || 'google-chrome', timeoutMs = 15000}) {
+export async function launchChrome({profileDir, args = [], headless = false, debug = true, env = null, stderrFile = null, binary = chromeBinary(), timeoutMs = 15000}) {
     fs.mkdirSync(profileDir, {recursive: true});
     const portFile = path.join(profileDir, 'DevToolsActivePort');
     fs.rmSync(portFile, {force: true});
@@ -74,6 +75,6 @@ export function resetProfile(profileDir) {
 }
 
 // Opens a URL as a new tab in the Chrome already running on this profile
-export function openInProfile(profileDir, url, env = null, binary = process.env.REQMOD_CHROME || 'google-chrome') {
+export function openInProfile(profileDir, url, env = null, binary = chromeBinary()) {
     spawn(binary, [`--user-data-dir=${profileDir}`, url], {stdio: 'ignore', env: env ? {...process.env, ...env} : process.env}).on('error', () => {});
 }

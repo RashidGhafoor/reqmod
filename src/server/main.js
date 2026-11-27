@@ -13,6 +13,8 @@ import {loadOrCreateCA} from './proxy/ca.js';
 import {prepareChromeHome} from './proxy/trust.js';
 import {createLogger} from './log.js';
 import {createSettings} from './settings.js';
+import {openCommand} from './platform.js';
+import {ensureKeychainTrust} from './proxy/mactrust.js';
 import {spawn} from 'node:child_process';
 import {createStore} from './store.js';
 import {createUiServer} from './uiserver.js';
@@ -79,7 +81,19 @@ async function launchBrowsing(url) {
     if (browsing || chromeState === 'starting') return;
     setChrome('starting');
     try {
-        const env = prepareChromeHome(CHROME_HOME, path.join(HOME, 'ca', 'ca.pem'));
+        const caFile = path.join(HOME, 'ca', 'ca.pem');
+        let env = null;
+        const trustArgs = [];
+        if (process.platform === 'darwin') {
+            // macOS Chrome trusts the Keychain; fall back to the SPKI flag if that's declined
+            const trusted = await ensureKeychainTrust(caFile, log).catch(() => false);
+            if (!trusted) {
+                trustArgs.push(`--ignore-certificate-errors-spki-list=${ca.spki}`);
+                broadcast({t: 'toast', kind: 'error', text: 'ReqMod’s certificate wasn’t added to the Keychain, so Chrome will show a warning bar.'});
+            }
+        } else {
+            env = prepareChromeHome(CHROME_HOME, caFile);
+        }
         const chrome = await launchChrome({
             profileDir: PROFILE,
             debug: false,
@@ -89,6 +103,7 @@ async function launchBrowsing(url) {
             args: [
                 `--proxy-server=http://127.0.0.1:${proxyPort}`,
                 '--proxy-bypass-list=<-loopback>',      // capture localhost dev servers too
+                ...trustArgs,
                 '--class=reqmod-browser',
                 '--window-size=1400,900',
                 ...(url ? [url] : []),
@@ -181,7 +196,7 @@ const rpc = {
         await launchBrowsing(lastUrl || undefined);
     },
     clear() { engine.clear(); },
-    openLogs() { spawn('xdg-open', [log.dir], {stdio: 'ignore', detached: true}).on('error', () => {}).unref(); },
+    openLogs() { spawn(openCommand(), [log.dir], {stdio: 'ignore', detached: true}).on('error', () => {}).unref(); },
 };
 
 ui = await createUiServer({
