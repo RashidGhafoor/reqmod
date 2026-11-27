@@ -328,7 +328,7 @@
               {@const bad = headerProblem(h)}
               <dt class="ed" class:mk={m || headerChanged(h)}><input class="hin key" class:bad bind:value={h.name} placeholder="Header" spellcheck="false" title={bad || undefined} /></dt>
               <dd class="ed"><input class="hin" bind:value={h.value} placeholder="Value" spellcheck="false" />
-                <button class="hx" title="Remove header" aria-label="Remove {h.name}" onclick={() => draft.headers.splice(i, 1)}>✕</button></dd>
+                <button class="hx" class:show={!origHeaders.has(h.name.trim().toLowerCase())} title="Remove header" aria-label="Remove {h.name}" onclick={() => draft.headers.splice(i, 1)}>✕</button></dd>
             {:else}<div class="none">None</div>{/each}
             {#each [...Object.entries(data.detail.removedHeaders?.req || {}), ...droppedHeaders.map(o => [o.name, o.value])] as [k, v]}
               <dt class="rm" title="Removed">{k}</dt><dd class="rm"><span class="v">{v}</span></dd>
@@ -391,7 +391,7 @@
   .hin:focus { border-color: var(--acc); background: var(--raise); }
   .hin.bad, .hin.bad:hover { border-color: var(--bad); }
   .hx { opacity: 0; border: 0; background: none; color: var(--dim); font-size: 10px; padding: 4px 6px; border-radius: 5px; flex: none; }
-  dd.ed:hover .hx, .hx:focus { opacity: 1; }
+  dd.ed:hover .hx, .hx:focus, .hx.show { opacity: 1; }
   .hx:hover { color: var(--bad); }
   .rfoot { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 3px 3px 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 11.5px; box-shadow: var(--shadow); }
   .rfoot .btn { border-radius: 999px; }
