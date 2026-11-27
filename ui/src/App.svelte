@@ -8,6 +8,7 @@
   import RuleEditor from './components/RuleEditor.svelte';
   import Rail from './components/Rail.svelte';
   import RulesPage from './components/RulesPage.svelte';
+  import SavedPage from './components/SavedPage.svelte';
   import Menu from './components/Menu.svelte';
   import UrlDialog from './components/UrlDialog.svelte';
   import CommandBar from './components/CommandBar.svelte';
@@ -17,8 +18,9 @@
   onMount(() => {
     connect(msg => {
       switch (msg.t) {
-        case 'init': setAll(msg.records, msg.groups); st.rules = msg.rules; st.chrome = msg.chrome; if (msg.settings) st.settings = msg.settings; break;
+        case 'init': setAll(msg.records, msg.groups); st.rules = msg.rules; st.chrome = msg.chrome; if (msg.settings) st.settings = msg.settings; if (msg.saved) st.saved = msg.saved; break;
         case 'settings': st.settings = msg.settings; break;
+        case 'saved': st.saved = msg.saved; break;
         case 'reqs': upsert(msg.recs); break;
         case 'evict': evict(msg.keys); break;
         case 'group': addGroup(msg.group); break;
@@ -87,7 +89,7 @@
   <div class="body">
   <Rail />
   <main class:dragging style:grid-template-columns="{leftW}px 0 minmax({MIN_RIGHT}px, 1fr)">
-    <section class="left">{#if st.page === 'rules'}<RulesPage />{:else}<RequestList />{/if}</section>
+    <section class="left">{#if st.page === 'rules'}<RulesPage />{:else if st.page === 'saved'}<SavedPage />{:else}<RequestList />{/if}</section>
     <div class="divider" role="separator" aria-orientation="vertical" aria-label="Resize panels" tabindex="0"
          onpointerdown={startDrag} onkeydown={nudge} ondblclick={() => { leftW = clampW(Math.round(window.innerWidth * 0.44)); try { localStorage.removeItem('reqmod.leftW'); } catch {} }}></div>
     <section class="right">
@@ -95,6 +97,8 @@
         {#key st.editor.rule.id}<RuleEditor />{/key}
       {:else if st.page === 'rules'}
         <div class="empty"><h3>Pick a rule to edit it</h3><p>Or create one with <b>+ New rule</b>.</p></div>
+      {:else if st.page === 'saved' && !st.savedSel}
+        <div class="empty"><h3>Pick a saved request</h3><p>You can edit it and resend it, or turn it into a rule.</p></div>
       {:else}
         <Inspector />
       {/if}

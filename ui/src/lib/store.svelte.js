@@ -13,7 +13,9 @@ export const st = $state({
     chrome: {state: 'stopped', site: null},
     settings: {urls: [], rulesPaused: false},
     rules: [],
-    page: 'traffic',   // 'traffic' | 'rules'
+    saved: [],         // saved requests (brief: id, name, method, url, status, savedAt)
+    savedSel: null,
+    page: 'traffic',   // 'traffic' | 'rules' | 'saved'
     focus: null,       // the site (page host) the list shows; null until a page has loaded
     selectedKey: null,
     kind: 'all',

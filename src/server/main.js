@@ -13,6 +13,7 @@ import {loadOrCreateCA} from './proxy/ca.js';
 import {prepareChromeHome} from './proxy/trust.js';
 import {createLogger} from './log.js';
 import {createSettings} from './settings.js';
+import {createSavedStore} from './saved.js';
 import {openCommand} from './platform.js';
 import {ensureKeychainTrust} from './proxy/mactrust.js';
 import {spawn} from 'node:child_process';
@@ -49,6 +50,8 @@ if (await focusExisting()) process.exit(0);
 // ---- state -----------------------------------------------------------------
 const store = createStore(HOME);
 const settings = createSettings(HOME);
+const saved = createSavedStore(HOME);
+const sendSaved = () => broadcast({t: 'saved', saved: saved.list()});
 const token = crypto.randomBytes(32).toString('hex');
 const ca = loadOrCreateCA(path.join(HOME, 'ca'));
 const log = createLogger(path.join(HOME, 'logs'), {echo: !!process.env.REQMOD_DEBUG});
@@ -196,6 +199,19 @@ const rpc = {
         await launchBrowsing(lastUrl || undefined);
     },
     clear() { engine.clear(); },
+    async saveRequest({key, name}) {
+        const snap = await engine.snapshot(key);
+        const e = saved.add({...snap, ...(name ? {name} : {})});
+        sendSaved();
+        return {id: e.id, name: e.name};
+    },
+    openSaved({id}) {
+        const e = saved.get(id);
+        if (!e) throw new Error('Saved request not found');
+        return engine.restore(e);
+    },
+    renameSaved({id, name}) { const e = saved.rename(id, name); sendSaved(); return e; },
+    deleteSaved({id}) { saved.remove(id); sendSaved(); },
     resend({fromKey, method, url, headers, body}) {
         if (!method || !url) throw new Error('Nothing to send');
         return engine.resend({fromKey, method: String(method).toUpperCase(), url, headers: Array.isArray(headers) ? headers : [], body});
@@ -216,6 +232,7 @@ ui = await createUiServer({
         groups: engine.groupList(),
         rules: store.rules(),
         settings: settings.get(),
+        saved: saved.list(),
         chrome: chromeInfo(),
     }),
     onFocus: () => focusWindow(),

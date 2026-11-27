@@ -34,7 +34,7 @@ export async function openEditor(key, focus = 'body') {
         if (existing) rule = clone(existing);
         else if (PRESETS.has(focus)) rule = makePreset(focus, req);
         else rule = newRuleFrom(d.detail, d.postData);
-        st.page = 'traffic';
+        if (st.page === 'rules') st.page = 'traffic';
         st.selectedKey = key;
         st.editor = {rule, isNew: !existing, source: d, focus};
     } catch (e) {
@@ -80,6 +80,13 @@ export async function copyCurl(key) {
     } catch (e) { toast(e.message, 'error'); }
 }
 
+export async function saveRequest(key) {
+    try {
+        await call('saveRequest', {key});
+        toast('Saved', 'ok', {label: 'Open Saved', run: () => { st.page = 'saved'; st.editor = null; }});
+    } catch (e) { toast(e.message, 'error'); }
+}
+
 export async function copyUrl(key) {
     const rec = byKey(key);
     if (!rec) return;
@@ -105,6 +112,7 @@ export function requestMenuItems(rec, {withCopy = true} = {}) {
     ];
     if (withCopy) {
         items.push({sep: true},
+            {label: 'Save request', disabled: !!rec.saved, run: () => saveRequest(rec.key)},
             {label: 'Copy as cURL', run: () => copyCurl(rec.key)},
             {label: 'Copy URL', run: () => copyUrl(rec.key)});
     }

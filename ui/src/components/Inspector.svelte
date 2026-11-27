@@ -1,14 +1,15 @@
 <script>
-  import {untrack} from 'svelte';
+  import {untrack, tick} from 'svelte';
+  import {diff} from '$shared/jsonpatch.js';
   import {st, byKey, R} from '../lib/store.svelte.js';
-  import {loadDetail, editResponse, editRule, requestMenuItems, copyCurl, copyUrl} from '../lib/actions.js';
+  import {loadDetail, editResponse, editRule, requestMenuItems, copyCurl, copyUrl, saveRequest} from '../lib/actions.js';
   import {openMenu} from '../lib/menus.js';
   import {statusClass, statusText, ms, bytes, KIND_LABEL} from '../lib/fmt.js';
   import BodyView from './BodyView.svelte';
   import CodeEditor from './CodeEditor.svelte';
   import {call} from '../lib/api.js';
   import {toast} from '../lib/store.svelte.js';
-  import {parseGraphql, formatGraphql, queryFieldDiff, displayName} from '../lib/rules.js';
+  import {parseGraphql, formatGraphql, queryFieldDiff, displayName, newRuleFrom} from '../lib/rules.js';
 
   let tab = $state('response');
   let data = $state(null);
@@ -64,8 +65,66 @@
   const edited = $derived(!!draft && JSON.stringify(draft) !== initial);
   let draftVersion = $state(0);
   function resetDraft() { draft = JSON.parse(initial); draftVersion++; }
+  // header rows: a name is required once a value is typed, and must be a valid token
+  const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+  const headerProblem = h => {
+    const n = h.name.trim();
+    if (!n) return h.value.trim() ? 'Header name is missing' : null;
+    return TOKEN.test(n) ? null : `“${n}” isn’t a valid header name (no spaces or colons)`;
+  };
+  function checkHeaders() {
+    const bad = draft.headers.map(headerProblem).find(Boolean);
+    if (bad) { toast(bad, 'error'); tab = 'headers'; return false; }
+    return true;
+  }
+  const cleanHeaders = () => draft.headers.filter(h => h.name.trim()).map(h => [h.name.trim(), h.value]);
+  async function addHeader() {
+    draft.headers.unshift({name: '', value: ''});
+    await tick();
+    document.querySelector('.hgrid .hin.key')?.focus();
+  }
+
+  // Turns the edits into a new rule and opens it in the rule editor for review
+  function saveAsRule() {
+    if (!draft || !checkHeaders()) return;
+    const base = JSON.parse(initial);
+    const request = {};
+    try {
+      if (draft.gql) {
+        const g = {};
+        if (draft.query.trim() !== base.query.trim()) {
+          g.query = draft.query;
+          const d = queryFieldDiff(draft.query, base.query);
+          if (d.added.length) g.addedFields = d.added;
+          if (d.removed.length) g.removedFields = d.removed;
+        }
+        let vars;
+        try { vars = JSON.parse(draft.vars || '{}'); } catch { throw new Error('Variables must be valid JSON'); }
+        const ops = diff(JSON.parse(base.vars || '{}'), vars);
+        if (ops.length) g.variablesPatch = ops;
+        if (Object.keys(g).length) request.graphql = g;
+      } else if (draft.body !== base.body) {
+        let a = null, b = null;
+        try { a = JSON.parse(base.body); b = JSON.parse(draft.body); } catch { a = null; }
+        if (a && typeof a === 'object' && b !== null) { const ops = diff(a, b); if (ops.length) request.bodyPatch = ops; }
+        else request.body = draft.body;
+      }
+    } catch (e) { toast(e.message, 'error'); return; }
+    const before = new Map(base.headers.map(h => [h.name.toLowerCase(), h]));
+    const after = new Map(cleanHeaders().map(([k, v]) => [k.toLowerCase(), [k, v]]));
+    const set = {};
+    for (const [lk, [k, v]] of after) if (before.get(lk)?.value !== v) set[k] = v;
+    const removed = [...before.keys()].filter(k => !after.has(k)).map(k => before.get(k).name);
+    if (Object.keys(set).length) request.setHeaders = set;
+    if (removed.length) request.removeHeaders = removed;
+    const rule = newRuleFrom(data.detail, data.postData ?? undefined);
+    rule.name = '';
+    rule.actions = {request};
+    st.editor = {rule, isNew: true, source: data, focus: request.graphql || request.bodyPatch || request.body != null ? 'reqBody' : 'header'};
+  }
+
   async function sendDraft() {
-    if (!draft || sending) return;
+    if (!draft || sending || !checkHeaders()) return;
     let body = draft.body;
     if (draft.gql) {
       let vars;
@@ -82,7 +141,7 @@
     sending = true;
     try {
       const key = await call('resend', {fromKey: rec.key, method: rec.method, url: rec.url, body,
-        headers: draft.headers.filter(h => h.name.trim()).map(h => [h.name.trim(), h.value])});
+        headers: cleanHeaders()});
       st.selectedKey = key;
       tab = 'response';
     } catch (e) { toast(e.message, 'error'); }
@@ -139,7 +198,6 @@
 
 {#snippet resendBar()}
   <div class="rfoot">
-    <span class="dim">Edited</span>
     <button class="btn ghost sm" onclick={resetDraft}>Reset</button>
     <button class="btn primary sm" onclick={sendDraft} disabled={sending} title="Send this edited request once (rules don’t apply)">{sending ? 'Sending…' : '↻ Resend'}</button>
   </div>
@@ -155,6 +213,7 @@
     <div class="t">
       <span class="name">{rec.name}</span>
       {#if rec.resend}<span class="ptag" title="Sent again from ReqMod (rules not applied)">↻ resent</span>{/if}
+      {#if rec.saved}<span class="ptag" title="Opened from Saved">saved</span>{/if}
       {#if rec.modifiedBy.length}<button class="rtag" title="Changed by: {ruleNames.join(', ')}" onclick={openRules}><svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{rec.modifiedBy.length}</button>{/if}
       {#if rec.protected}<span class="ptag">Protected · {rec.protected}</span>{/if}
     </div>
@@ -175,6 +234,12 @@
       <button class:on={tab === 'response'} onclick={() => (tab = 'response')}>Response</button>
     </div>
     <span class="sp"></span>
+    {#if edited && !rec.protected}
+    <button class="create" title="Open your edits as a new rule, to review and save" onclick={saveAsRule}>
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z M5.5 2.5v3.5h4.5V2.5 M5.5 13.5V9.5h5v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+      Save as rule
+    </button>
+    {:else}
     <button class="create" disabled={!!rec.protected}
       title={rec.protected ? `Protected (${rec.protected}): rules never change it` : 'Create a rule for this request'}
       onclick={e => openMenu(e, requestMenuItems(rec, {withCopy: false}), {minWidth: 250, alignRight: true})}>
@@ -182,7 +247,10 @@
       Create rule
       <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
+    {/if}
     <button class="more" aria-label="More" title="More" onclick={e => openMenu(e, [
+      {label: 'Save request', disabled: rec.saved, run: () => saveRequest(rec.key)},
+      {sep: true},
       {label: 'Copy as cURL', run: () => copyCurl(rec.key)},
       {label: 'Copy URL', run: () => copyUrl(rec.key)},
     ], {minWidth: 200, alignRight: true})}>⋯</button>
@@ -233,12 +301,13 @@
       <div class="headers scroll fillh">
         <dl class="hgrid">
           <div class="htitle first">Request headers<span class="cnt">{draft ? draft.headers.length : headerRows(data.detail.reqHeaders).length}</span>
-            {#if draft}<button class="hadd" title="Add a header" aria-label="Add a request header" onclick={() => draft.headers.push({name: '', value: ''})}>+</button>{/if}
+            {#if draft}<button class="hadd" title="Add a header" aria-label="Add a request header" onclick={addHeader}>+</button>{/if}
           </div>
           {#if draft}
             {#each draft.headers as h, i}
               {@const m = reqMarks[h.name.toLowerCase()]}
-              <dt class="ed" class:mk={m}><input class="hin key" bind:value={h.name} placeholder="Header" spellcheck="false" /></dt>
+              {@const bad = headerProblem(h)}
+              <dt class="ed" class:mk={m}><input class="hin key" class:bad bind:value={h.name} placeholder="Header" spellcheck="false" title={bad || undefined} /></dt>
               <dd class="ed"><input class="hin" bind:value={h.value} placeholder="Value" spellcheck="false" />
                 <button class="hx" title="Remove header" aria-label="Remove {h.name}" onclick={() => draft.headers.splice(i, 1)}>✕</button></dd>
             {:else}<div class="none">None</div>{/each}
@@ -301,6 +370,7 @@
   .hin.key { color: var(--k); }
   .hin:hover { border-color: var(--line); }
   .hin:focus { border-color: var(--acc); background: var(--raise); }
+  .hin.bad, .hin.bad:hover { border-color: var(--bad); }
   .hx { opacity: 0; border: 0; background: none; color: var(--dim); font-size: 10px; padding: 4px 6px; border-radius: 5px; flex: none; }
   dd.ed:hover .hx, .hx:focus { opacity: 1; }
   .hx:hover { color: var(--bad); }

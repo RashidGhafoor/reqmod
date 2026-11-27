@@ -11,7 +11,14 @@
   <button class:on={st.page === 'rules'} onclick={() => { st.page = 'rules'; st.editor = null; }} title="Rules">
     <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
     <span>Rules</span>
-    {#if st.rules.length}<i class="badge" class:paused={st.settings.rulesPaused}>{enabled}</i>{/if}
+    {#if st.rules.length}
+      <i class="badge" class:paused={st.settings.rulesPaused || !enabled}
+         title={st.settings.rulesPaused ? `${st.rules.length} rules · all paused` : `${enabled} of ${st.rules.length} rules on`}>{enabled || st.rules.length}</i>
+    {/if}
+  </button>
+  <button class:on={st.page === 'saved'} onclick={() => { st.page = 'saved'; st.editor = null; }} title="Saved requests">
+    <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h8v11l-4-2.8-4 2.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+    <span>Saved</span>
   </button>
 </nav>
 

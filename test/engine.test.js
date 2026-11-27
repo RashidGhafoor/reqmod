@@ -381,3 +381,23 @@ test('resend: sends one edited request without rules and records the result', as
     assert.ok(engine.recs.get(bad).error, 'unreachable server is recorded as an error');
     store.remove('rs');
 });
+
+test('saved requests: snapshot a request, restore it into the list later with its bodies', async () => {
+    await viaProxy(`https://localhost:${httpsPort}/echo-body`, {method: 'POST', headers: {'content-type': 'application/json', 'x-keep': '1'}, body: '{"a":1}'});
+    await settle();
+    const snap = await engine.snapshot(rec('/echo-body').key);
+    assert.equal(snap.method, 'POST');
+    assert.equal(snap.postData, '{"a":1}');
+    assert.equal(snap.body, '{"a":1}');
+    assert.equal(snap.reqHeaders['x-keep'], '1');
+    engine.clear();
+    const key = engine.restore({...snap, id: 'abc'});
+    assert.equal(engine.restore({...snap, id: 'abc'}), key, 'restoring twice reuses the entry');
+    await settle();
+    const r = engine.recs.get(key);
+    assert.equal(r.saved, true);
+    assert.equal(r.status, 200);
+    const b = await engine.getBody(key);
+    assert.equal(b.postData, '{"a":1}');
+    assert.equal(b.body, '{"a":1}');
+});

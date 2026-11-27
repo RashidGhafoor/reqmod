@@ -10,7 +10,7 @@ It opens its own Chrome window, separate from your everyday Chrome and with its 
 - set the status code
 - slow requests down, or block them
 
-You can also take any captured request, edit its body or headers, and send it once more with **Edit & resend**, without creating a rule.
+You can also edit any captured request's body or headers and **Resend** it once, without creating a rule, or keep it with **Save as rule**. Right-click a request and pick **Save request** to keep it in **Saved**, where it stays after you clear the list or restart.
 
 Rules apply from the next request, and the requests they change are highlighted.
 
@@ -74,7 +74,7 @@ sudo apt remove reqmod
 
 ## Good to know
 
-- **Your data:** rules, saved URLs and logs are kept in `~/.local/share/reqmod` on both systems. They survive updates.
+- **Your data:** rules, saved requests, saved URLs and logs are kept in `~/.local/share/reqmod` on both systems. They survive updates.
 - **Moving rules between computers:** go to **Rules → Import / Export**.
 - **Saved URLs:** the arrow next to **Launch Chrome** opens Chrome straight on a URL you've saved.
 - **Logs:** for troubleshooting, they're in `~/.local/share/reqmod/logs`. Ctrl+K → "Open logs folder" opens them.

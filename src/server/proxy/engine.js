@@ -88,7 +88,7 @@ function kindOf(dest, gql, mime) {
 }
 
 const SUMMARY_KEYS = ['key', 'group', 'method', 'url', 'host', 'path', 'name', 'kind', 'status', 'statusText',
-    'mime', 'size', 'startedAt', 'duration', 'error', 'modifiedBy', 'fromCache', 'protected', 'groupHost', 'resend'];
+    'mime', 'size', 'startedAt', 'duration', 'error', 'modifiedBy', 'fromCache', 'protected', 'groupHost', 'resend', 'saved'];
 export const summary = rec => Object.fromEntries(SUMMARY_KEYS.map(k => [k, rec[k]]));
 
 export class ProxyEngine extends EventEmitter {
@@ -189,6 +189,42 @@ export class ProxyEngine extends EventEmitter {
             else { out.body = buf.toString('base64'); out.base64 = true; }
         }
         return out;
+    }
+
+    // ---- Saved requests -----------------------------------------------------
+
+    // Everything needed to show the request again later, as plain JSON.
+    async snapshot(key) {
+        const r = this.recs.get(key);
+        if (!r) throw new Error('Request no longer in the list');
+        const b = await this.getBody(key);
+        return {
+            method: r.method, url: r.url, name: r.name, kind: r.kind, status: r.status, statusText: r.statusText,
+            mime: r.mime, size: r.size, duration: r.duration, error: r.error, startedAt: r.startedAt,
+            reqHeaders: r.reqHeaders || {}, resHeaders: r.resHeaders || null,
+            postData: b.postData, body: b.body, base64: b.base64,
+        };
+    }
+
+    // Puts a saved request back into the list (under the current page load).
+    // Restoring the same one again while it's still listed reuses that entry.
+    restore(saved) {
+        for (const r of this.recs.values()) if (r.savedId && r.savedId === saved.id) return r.key;
+        let u;
+        try { u = new URL(saved.url); } catch { throw new Error('Saved request has an invalid URL'); }
+        const rec = {
+            key: `p${++this.seq}`, group: this.lastGroup, groupHost: this.groups.get(this.lastGroup)?.host ?? u.host,
+            method: saved.method, url: u.href, host: u.host, path: u.pathname + u.search, name: saved.name || u.pathname,
+            kind: saved.kind || 'other', status: saved.status ?? null, statusText: saved.statusText || '', mime: saved.mime || '',
+            size: saved.size || 0, startedAt: Date.now(), duration: saved.duration ?? null, error: saved.error ?? null,
+            modifiedBy: [], fromCache: false, saved: true, savedId: saved.id ?? null,
+            reqHeaders: saved.reqHeaders || {}, resHeaders: saved.resHeaders || null,
+            reqBody: saved.postData ? Buffer.from(saved.postData, 'utf8') : null,
+        };
+        this.recs.set(rec.key, rec);
+        if (saved.body != null) this._storeBody(rec, Buffer.from(saved.body, saved.base64 ? 'base64' : 'utf8'), null);
+        this._touch(rec);
+        return rec.key;
     }
 
     // ---- Edit & resend --------------------------------------------------------
