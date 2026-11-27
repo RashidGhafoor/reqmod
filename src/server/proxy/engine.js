@@ -106,7 +106,9 @@ export class ProxyEngine extends EventEmitter {
         this.bypass = bypass.map(h => h.toLowerCase());
         this.resolveMap = resolve;
         this.maxRecords = maxRecords;
-        this.upstreamCA = upstreamCA ? [...defaultCAs(), upstreamCA] : defaultCAs();
+        // Built once: parsing ~300 root certificates takes ~40 ms of blocked CPU,
+        // and passing `ca` per connection made Node redo it for every new connection.
+        this.upstreamTLS = tls.createSecureContext({ca: upstreamCA ? [...defaultCAs(), upstreamCA] : defaultCAs()});
         this.recs = new Map();
         this.groups = new Map();
         this.lastGroup = null;
@@ -292,7 +294,7 @@ export class ProxyEngine extends EventEmitter {
                 host: this._resolve(u.hostname), port: Number(u.port) || (secure ? 443 : 80),
                 method, path: u.pathname + u.search, headers: flat(list), setHost: false,
                 agent: this.agents[secure ? 'https' : 'http'],
-                ...(secure ? {servername: net.isIP(u.hostname) ? undefined : u.hostname, ca: this.upstreamCA} : {}),
+                ...(secure ? {servername: net.isIP(u.hostname) ? undefined : u.hostname, secureContext: this.upstreamTLS} : {}),
             });
             upReq.setTimeout(60000, () => upReq.destroy(new Error('Timed out after 60 s')));
             upReq.on('error', e => { rec.error = e.code || e.message; done(); });
@@ -445,7 +447,7 @@ export class ProxyEngine extends EventEmitter {
             headers: flat(headerList),
             setHost: false,
             agent: this.agents[secure ? 'https' : 'http'],
-            ...(secure ? {servername: net.isIP(hostname) ? undefined : hostname, ca: this.upstreamCA} : {}),
+            ...(secure ? {servername: net.isIP(hostname) ? undefined : hostname, secureContext: this.upstreamTLS} : {}),
         });
         let finished = false;
         req.on('close', () => { if (!finished) upReq.destroy(); });
@@ -582,7 +584,7 @@ export class ProxyEngine extends EventEmitter {
             if (rec) { rec.status = 101; rec.statusText = 'Switching Protocols'; rec.duration = Date.now() - rec.startedAt; this._touch(rec); }
         };
         const up = secure
-            ? tls.connect({host: this._resolve(hostname), port, servername: net.isIP(hostname) ? undefined : hostname, ca: this.upstreamCA, ALPNProtocols: ['http/1.1']}, onUp)
+            ? tls.connect({host: this._resolve(hostname), port, servername: net.isIP(hostname) ? undefined : hostname, secureContext: this.upstreamTLS, ALPNProtocols: ['http/1.1']}, onUp)
             : net.connect(port, this._resolve(hostname), onUp);
         up.on('error', e => {
             if (rec) { rec.error = e.code || e.message; this._touch(rec); }
