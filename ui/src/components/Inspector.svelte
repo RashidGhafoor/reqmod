@@ -254,7 +254,8 @@
       <button class:on={tab === 'response'} onclick={() => (tab = 'response')}>Response</button>
     </div>
     <span class="sp"></span>
-    {#if changed && !rec.protected}
+    {#if rec.saved}
+    {:else if changed && !rec.protected}
     <button class="create" title="Open your edits as a new rule, to review and save" onclick={saveAsRule}>
       <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z M5.5 2.5v3.5h4.5V2.5 M5.5 13.5V9.5h5v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
       Save as rule
