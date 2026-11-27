@@ -6,7 +6,6 @@
   import {statusClass, statusText, ms, bytes, KIND_LABEL} from '../lib/fmt.js';
   import BodyView from './BodyView.svelte';
   import CodeEditor from './CodeEditor.svelte';
-  import HeaderRows from './HeaderRows.svelte';
   import {call} from '../lib/api.js';
   import {toast} from '../lib/store.svelte.js';
   import {parseGraphql, formatGraphql, queryFieldDiff, displayName} from '../lib/rules.js';
@@ -49,7 +48,7 @@
     draftKey = d.detail.key;
     const gql = parseGraphql(d.postData);
     const pretty = t => { try { return JSON.stringify(JSON.parse(t), null, 2); } catch { return t ?? ''; } };
-    draft = {
+    const next = {
       gql: !!gql,
       query: gql ? formatGraphql(gql.query) : '',
       vars: gql ? JSON.stringify(gql.variables, null, 2) : '',
@@ -58,7 +57,9 @@
         .filter(([k]) => !/^(host|content-length|connection|proxy-connection)$/i.test(k))
         .map(([name, value]) => ({name, value: String(value)})),
     };
-    initial = JSON.stringify(draft);
+    // remember the starting point without subscribing to our own output
+    initial = JSON.stringify(next);
+    draft = next;
   });
   const edited = $derived(!!draft && JSON.stringify(draft) !== initial);
   let draftVersion = $state(0);
@@ -92,6 +93,8 @@
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); sendDraft(); }
   }
 
+  const resMarks = $derived(data?.detail.headerMarks?.res || {});
+  const reqMarks = $derived(data?.detail.headerMarks?.req || {});
   const changedBy = $derived(rec ? rec.modifiedBy.map(id => st.rules.find(r => r.id === id)).filter(Boolean) : []);
   function openRules(e) {
     if (changedBy.length === 1) return editRule(changedBy[0]);
@@ -133,6 +136,15 @@
 </script>
 
 <svelte:window onkeydown={onResendKey} />
+
+{#snippet resendBar()}
+  <div class="rfoot">
+    <span class="dim">Edited</span>
+    <span class="sp"></span>
+    <button class="btn ghost" onclick={resetDraft}>Reset</button>
+    <button class="btn primary" onclick={sendDraft} disabled={sending} title="Send this edited request once (rules don’t apply)">{sending ? 'Sending…' : '↻ Resend'} <kbd class="k">Ctrl ↵</kbd></button>
+  </div>
+{/snippet}
 
 {#if !rec}
   <div class="empty">
@@ -194,10 +206,6 @@
     {:else if tab === 'request' && draft}
       {@const ogql = parseGraphql(data.originalPostData)}
       <div class="stack">
-        <details class="hdrs">
-          <summary>Headers <span class="cnt">{draft.headers.length}</span></summary>
-          <div class="hrows scroll"><HeaderRows bind:rows={draft.headers} /></div>
-        </details>
         {#key `${rec.key}:${draftVersion}`}
           {#if draft.gql}
             <div class="gql fill">
@@ -213,12 +221,7 @@
           {/if}
         {/key}
         {#if edited}
-          <div class="rfoot">
-            <span class="dim">Edited</span>
-            <span class="sp"></span>
-            <button class="btn ghost" onclick={resetDraft}>Reset</button>
-            <button class="btn primary" onclick={sendDraft} disabled={sending} title="Send this edited request once (rules don’t apply)">{sending ? 'Sending…' : '↻ Resend'} <kbd class="k">Ctrl ↵</kbd></button>
-          </div>
+          {@render resendBar()}
         {:else if data.postData}
           <details class="raw">
             <summary>Raw body</summary>
@@ -227,19 +230,35 @@
         {/if}
       </div>
     {:else}
-      <div class="headers scroll">
+      <div class="stack">
+      <div class="headers scroll fillh">
         <dl class="hgrid">
-          {#each [['Response headers', data.detail.resHeaders, 'res'], ['Request headers', data.detail.reqHeaders, 'req']] as [title, h, side], i}
-            {@const marks = data.detail.headerMarks?.[side] || {}}
-            {@const rows = [...headerRows(h), ...Object.entries(data.detail.removedHeaders?.[side] || {})]}
-            <div class="htitle" class:first={i === 0}>{title}<span class="cnt">{headerRows(h).length}</span></div>
-            {#each rows as [k, v]}
-              {@const m = marks[k.toLowerCase()]}
-              <dt class:mk={m} class:rm={m === 'removed'} title={m ? `${m[0].toUpperCase()}${m.slice(1)} by a rule` : undefined}>{k}</dt>
-              <dd class:rm={m === 'removed'}><span class="v">{v}</span></dd>
+          <div class="htitle first">Response headers<span class="cnt">{headerRows(data.detail.resHeaders).length}</span></div>
+          {#each [...headerRows(data.detail.resHeaders), ...Object.entries(data.detail.removedHeaders?.res || {})] as [k, v]}
+            {@const m = resMarks[k.toLowerCase()]}
+            <dt class:mk={m} class:rm={m === 'removed'} title={m ? `${m[0].toUpperCase()}${m.slice(1)} by a rule` : undefined}>{k}</dt>
+            <dd class:rm={m === 'removed'}><span class="v">{v}</span></dd>
+          {:else}<div class="none">None</div>{/each}
+
+          <div class="htitle">Request headers<span class="cnt">{draft ? draft.headers.length : headerRows(data.detail.reqHeaders).length}</span>
+            {#if draft}<button class="hadd" title="Add a header" aria-label="Add a request header" onclick={() => draft.headers.push({name: '', value: ''})}>+</button>{/if}
+          </div>
+          {#if draft}
+            {#each draft.headers as h, i}
+              {@const m = reqMarks[h.name.toLowerCase()]}
+              <dt class="ed" class:mk={m}><input class="hin key" bind:value={h.name} placeholder="Header" spellcheck="false" /></dt>
+              <dd class="ed"><input class="hin" bind:value={h.value} placeholder="Value" spellcheck="false" />
+                <button class="hx" title="Remove header" aria-label="Remove {h.name}" onclick={() => draft.headers.splice(i, 1)}>✕</button></dd>
             {:else}<div class="none">None</div>{/each}
-          {/each}
+            {#each Object.entries(data.detail.removedHeaders?.req || {}) as [k, v]}
+              <dt class="rm" title="Removed by a rule">{k}</dt><dd class="rm"><span class="v">{v}</span></dd>
+            {/each}
+          {:else}
+            {#each headerRows(data.detail.reqHeaders) as [k, v]}<dt>{k}</dt><dd><span class="v">{v}</span></dd>{/each}
+          {/if}
         </dl>
+      </div>
+      {#if edited}{@render resendBar()}{/if}
       </div>
     {/if}
   </div>
@@ -274,9 +293,18 @@
   .stack > .fill:not(.gql) > :global(*) { position: absolute; inset: 0; }
   .stack > .gql.fill { display: grid; grid-template-rows: auto minmax(0, 3fr) auto minmax(0, 1fr); gap: 6px; }
   .cmp { font-size: 11.5px; flex: none; }
-  .hdrs { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-  .hdrs summary { padding: 6px 10px; font-size: 11.5px; color: var(--mut); cursor: pointer; user-select: none; }
-  .hrows { max-height: 220px; padding: 8px 10px; border-top: 1px solid var(--line); }
+  .fillh { flex: 1; min-height: 0; }
+  .hadd { margin-left: 4px; width: 20px; height: 20px; border: 1px solid var(--line); border-radius: 5px; background: none; color: var(--mut); font-size: 13px; line-height: 1; }
+  .hadd:hover { color: var(--txt); border-color: var(--acc); }
+  dt.ed, dd.ed { padding: 1px 0; }
+  dd.ed { display: flex; align-items: center; gap: 4px; }
+  .hin { width: 100%; min-width: 0; border: 1px solid transparent; border-radius: 5px; background: none; padding: 3px 6px; margin-left: -6px; font: inherit; color: inherit; outline: none; }
+  .hin.key { color: var(--k); }
+  .hin:hover { border-color: var(--line); }
+  .hin:focus { border-color: var(--acc); background: var(--raise); }
+  .hx { opacity: 0; border: 0; background: none; color: var(--dim); font-size: 10px; padding: 4px 6px; border-radius: 5px; flex: none; }
+  dd.ed:hover .hx, .hx:focus { opacity: 1; }
+  .hx:hover { color: var(--bad); }
   .rfoot { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--acc) 35%, transparent); border-radius: 8px; background: var(--acc-soft); font-size: 12px; }
   .nobody { display: flex; align-items: center; justify-content: center; }
   .rfoot .k { margin-left: 2px; background: transparent; border-color: color-mix(in srgb, var(--acc-ink) 35%, transparent); color: var(--acc-ink); }
