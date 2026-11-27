@@ -82,7 +82,6 @@
   const headerChanged = h => { const o = origHeaders.get(h.name.trim().toLowerCase()); return !!h.name.trim() && (!o || o.value !== h.value); };
   const droppedHeaders = $derived(orig && draft ? orig.headers.filter(o => !draft.headers.some(h => h.name.trim().toLowerCase() === o.name.toLowerCase())) : []);
   let draftVersion = $state(0);
-  function resetDraft() { draft = JSON.parse(initial); draftVersion++; }
   // back to exactly what the page first sent, ready to resend
   function restoreOriginal() { draft = JSON.parse(origJson); draftVersion++; }
   // header rows: a name is required once a value is typed, and must be a valid token
@@ -221,8 +220,7 @@
 
 {#snippet resendBar()}
   <div class="rfoot">
-    {#if changed}<button class="btn ghost sm" onclick={restoreOriginal} title="Put back what the page originally sent">Original</button>{/if}
-    {#if edited}<button class="btn ghost sm" onclick={resetDraft} title="Undo the edits you haven’t sent">Reset</button>{/if}
+    {#if changed}<button class="btn ghost sm" onclick={restoreOriginal} title="Back to what the page originally sent">Reset</button>{/if}
     <button class="btn primary sm" onclick={sendDraft} disabled={!edited || sending} title="Send this request once (rules don’t apply)">{sending ? 'Sending…' : '↻ Resend'}</button>
   </div>
 {/snippet}
