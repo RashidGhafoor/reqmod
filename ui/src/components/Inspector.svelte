@@ -416,7 +416,7 @@
   .seg button.on { background: var(--hover); color: var(--txt); box-shadow: 0 0 0 1px var(--line-strong); }
   .body { flex: 1; min-height: 0; padding: 0 18px 16px; display: flex; flex-direction: column; }
   .body > :global(*) { flex: 1; min-height: 0; }
-  .headers { padding: 0 2px 8px; }
+  .headers { padding: 0 2px 8px 8px; margin-left: -6px; }   /* room for the input borders, text stays aligned */
   .hgrid { display: grid; grid-template-columns: minmax(150px, 32%) minmax(0, 1fr); margin: 0; font: 12px/1.5 var(--mono); }
   .htitle {
     grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 18px 0 4px; padding-bottom: 6px;
