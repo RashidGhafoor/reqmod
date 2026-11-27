@@ -170,12 +170,12 @@
                oncontextmenu={e => { e.preventDefault(); select(r.key); openMenu(e, requestMenuItems(r), {minWidth: 250}); }}>
             <span class="c c-method"><span class="mp meth-{r.method}">{r.method}</span></span>
             <span class="c c-name">
-              {#if r.resend}<span class="rs" title="Sent again from ReqMod">↻</span>{/if}
               <span class="nm">{r.name}</span>
               {#if it.pageHost && r.host !== it.pageHost}<span class="hp">{r.host}</span>{/if}
               {#if r.protected}<span class="prot" title="Protected: rules never change this ({r.protected})">
                 <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M5 7V5a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1Zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2Z"/></svg>
               </span>{/if}
+              {#if r.resend}<span class="rs" title="Sent again from ReqMod (rules not applied)">resent</span>{/if}
               {#if r.modifiedBy.length}
                 <span class="rule" title="Changed by: {r.modifiedBy.map(ruleName).join(', ')}"><svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{r.modifiedBy.length}</span>
               {/if}
@@ -240,7 +240,8 @@
   .nm { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
   .hp { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
   .prot { color: var(--dim); display: inline-flex; flex: none; }
-  .rs { color: var(--acc); font-size: 12px; flex: none; }
+  .rs { margin-left: auto; flex: none; font-size: 10.5px; padding: 1px 7px; border-radius: 4px; background: var(--raise); color: var(--mut); }
+  .rs + .rule { margin-left: 6px; }
   .rule { display: inline-flex; align-items: center; gap: 4px;
     margin-left: auto; flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
     font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--mod-soft); color: var(--mod);
