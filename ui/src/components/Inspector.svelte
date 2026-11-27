@@ -83,6 +83,8 @@
   const droppedHeaders = $derived(orig && draft ? orig.headers.filter(o => !draft.headers.some(h => h.name.trim().toLowerCase() === o.name.toLowerCase())) : []);
   let draftVersion = $state(0);
   function resetDraft() { draft = JSON.parse(initial); draftVersion++; }
+  // back to exactly what the page first sent, ready to resend
+  function restoreOriginal() { draft = JSON.parse(origJson); draftVersion++; }
   // header rows: a name is required once a value is typed, and must be a valid token
   const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
   const headerProblem = h => {
@@ -219,8 +221,9 @@
 
 {#snippet resendBar()}
   <div class="rfoot">
-    <button class="btn ghost sm" onclick={resetDraft}>Reset</button>
-    <button class="btn primary sm" onclick={sendDraft} disabled={sending} title="Send this edited request once (rules don’t apply)">{sending ? 'Sending…' : '↻ Resend'}</button>
+    {#if changed}<button class="btn ghost sm" onclick={restoreOriginal} title="Put back what the page originally sent">Original</button>{/if}
+    {#if edited}<button class="btn ghost sm" onclick={resetDraft} title="Undo the edits you haven’t sent">Reset</button>{/if}
+    <button class="btn primary sm" onclick={sendDraft} disabled={!edited || sending} title="Send this request once (rules don’t apply)">{sending ? 'Sending…' : '↻ Resend'}</button>
   </div>
 {/snippet}
 
@@ -308,7 +311,7 @@
             <div class="fill nobody"><p class="dim">This request has no body. You can still change its headers and resend it.</p></div>
           {/if}
         {/key}
-        {#if edited}
+        {#if edited || changed}
           {@render resendBar()}
         {:else if data.postData}
           <details class="raw">
@@ -361,7 +364,7 @@
           {:else}<div class="none">None</div>{/each}
         </dl>
       </div>
-      {#if edited}{@render resendBar()}{/if}
+      {#if (edited || changed) && draft}{@render resendBar()}{/if}
       </div>
     {/if}
   </div>
