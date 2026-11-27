@@ -36,7 +36,7 @@ export function changeSummary(rule) {
     if (a.response?.body?.mode === 'replace') out.push('Response body');
     if (a.response?.setHeaders || a.response?.removeHeaders) out.push('Response headers');
     if (a.request?.setHeaders || a.request?.removeHeaders) out.push('Request headers');
-    if (typeof a.request?.body === 'string') out.push('Request body');
+    if (typeof a.request?.body === 'string') out.push('Modify request body');
     if (a.request?.bodyPatch?.length) out.push(`Request body (${a.request.bodyPatch.length} field${a.request.bodyPatch.length === 1 ? '' : 's'})`);
     if (a.request?.graphql?.query) out.push('GraphQL query');
     if (a.request?.graphql?.variablesPatch?.length) out.push('GraphQL variables');
@@ -143,10 +143,10 @@ export function defaultName(rule) {
 // Short type labels, like other tools' rule types: what part of the traffic it changes
 export function ruleTypes(rule) {
     const a = rule.actions || {}, out = [];
-    if (typeof a.request?.body === 'string' || a.request?.bodyPatch?.length || a.request?.graphql) out.push('Request body');
-    if (a.request?.setHeaders || a.request?.removeHeaders || a.response?.setHeaders || a.response?.removeHeaders) out.push('Headers');
-    if (a.response?.body) out.push('Response');
-    if (a.response?.status) out.push('Status');
+    if (typeof a.request?.body === 'string' || a.request?.bodyPatch?.length || a.request?.graphql) out.push('Modify request body');
+    if (a.request?.setHeaders || a.request?.removeHeaders || a.response?.setHeaders || a.response?.removeHeaders) out.push('Modify headers');
+    if (a.response?.body) out.push('Modify response');
+    if (a.response?.status) out.push('Set status');
     if (a.delayMs) out.push('Delay');
     if (a.block) out.push('Block');
     return out;

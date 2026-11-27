@@ -106,7 +106,7 @@
             {@const others = [...overlapMap.get(r.id)]}
             <span class="ov" title="Changes the same thing as: {others.map(nameOf).join(', ')}. The rule lower in the list wins; turn one off if you only need one.">⚠</span>
           {/if}
-          {#each ruleTypes(r).slice(0, 2) as t}<span class="type">{t}</span>{/each}
+          {#each ruleTypes(r).slice(0, 2) as t}<span class="type"><svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L6 12H4v-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>{t}</span>{/each}
           {#if ruleTypes(r).length > 2}<span class="type more2" title={ruleTypes(r).slice(2).join(', ')}>+{ruleTypes(r).length - 2}</span>{/if}
         </div>
         <button class="more" aria-label="More for {r.name}" onclick={e => { e.stopPropagation(); rowMenu(e, r); }}>⋯</button>
@@ -141,7 +141,8 @@
   .tg { color: var(--mut); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
   .tg.warn { color: var(--warn); flex: none; }
   .right { display: flex; align-items: center; gap: 5px; flex: none; }
-  .type { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; background: var(--raise); border: 1px solid var(--line); color: var(--mut); white-space: nowrap; }
+  .type { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; padding: 2px 8px; border-radius: 999px; background: var(--mod-soft); color: var(--mod); white-space: nowrap; }
+  .type.more2 { background: var(--raise); color: var(--mut); }
   .r.off .type { opacity: 0.55; }
   .ov { color: var(--warn); font-size: 12px; cursor: help; }
   .r.off .mp { opacity: 0.55; }
