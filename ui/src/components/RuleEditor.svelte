@@ -18,7 +18,6 @@
   if (isAutoName(rule.name)) rule.name = '';   // generated names: the placeholder shows the default
   rule.actions ??= {};
   rule.match ??= {};
-  const start = JSON.stringify($state.snapshot(rule));
   const A = rule.actions;
 
   // ---- WHEN ---------------------------------------------------------------
@@ -196,6 +195,16 @@
   const clean = o => { for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k]; return Object.keys(o).length ? o : undefined; };
   const compact = t => { try { return JSON.stringify(JSON.parse(t)); } catch { return t; } };
 
+  // Everything the user can change, to tell whether there's anything to save.
+  // Taken after the editors have settled, so formatting on load doesn't count.
+  const formState = () => JSON.stringify($state.snapshot({rule, cards, exact, bodyText, status, resSet, resRemove,
+    reqSet, reqRemove, reqExact, reqBody, delay, gqlQuery, gqlVars}));
+  let startForm = $state(null);
+  onMount(async () => { await tick(); startForm = formState(); });
+  const dirty = $derived(startForm == null || formState() !== startForm);
+  // a new rule can always be saved; an existing one only once something changed
+  const canSave = $derived(ed.isNew || dirty);
+
   function build() {
     const response = {}, request = {};
     let delayMs, block;
@@ -273,6 +282,7 @@
 
   let saving = $state(false);
   async function save(confirmedCatchAll = false) {
+    if (!canSave) return;
     let r;
     try { r = build(); } catch (e) { bodyError = e.message; toast(e.message, 'error'); return; }
     if (!Object.values(r.match || {}).some(v => (Array.isArray(v) ? v.length : String(v ?? '').trim())) && !confirmedCatchAll) {
@@ -301,8 +311,7 @@
   }
 
   function close() {
-    const changed = start !== JSON.stringify($state.snapshot(rule)) || bodyText !== initialBody;
-    if (!changed || (ed.isNew && !src)) { st.editor = null; return; }
+    if (!dirty || (ed.isNew && !src)) { st.editor = null; return; }
     st.confirm = {title: 'Discard this rule?', body: 'Your changes haven’t been saved.', okLabel: 'Discard', danger: true, run: () => { st.editor = null; }};
   }
   function remove() {
@@ -427,7 +436,7 @@
     <span class="sp"></span>
     {#if !ed.isNew}<button class="btn ghost danger" onclick={remove}>Delete</button>{/if}
     <button class="btn" onclick={close}>Cancel <kbd>Esc</kbd></button>
-    <button class="btn primary" onclick={() => save()} disabled={saving}>{ed.isNew ? 'Save rule' : 'Update rule'} <kbd class="k">Ctrl ↵</kbd></button>
+    <button class="btn primary" onclick={() => save()} disabled={saving || !canSave} title={canSave ? undefined : 'No changes yet'}>{ed.isNew ? 'Save rule' : 'Update rule'} <kbd class="k">Ctrl ↵</kbd></button>
   </div>
 </div>
 
