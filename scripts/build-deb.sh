@@ -65,3 +65,6 @@ mkdir -p "$ROOT/dist"
 OUT="$ROOT/dist/reqmod_${VERSION}_amd64.deb"
 dpkg-deb --root-owner-group -Zxz --build "$PKG" "$OUT" >/dev/null
 echo "Built $OUT ($(du -h "$OUT" | cut -f1))"
+
+# Install notes next to the build
+cp "$ROOT/assets/README-dist.md" "$ROOT/dist/README.md"

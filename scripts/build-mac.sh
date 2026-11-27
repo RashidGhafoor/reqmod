@@ -88,3 +88,6 @@ OUT="$ROOT/dist/ReqMod-${VERSION}-mac.zip"
 rm -f "$OUT"
 (cd "$STAGE" && zip -qry "$OUT" ReqMod.app)
 echo "Built $OUT ($(du -h "$OUT" | cut -f1))"
+
+# Install notes next to the build
+cp "$ROOT/assets/README-dist.md" "$ROOT/dist/README.md"
