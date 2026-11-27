@@ -45,7 +45,8 @@
   let sending = $state(false);
   $effect(() => {
     const d = data;
-    if (!d || d.detail.key !== st.selectedKey) { draft = null; draftKey = null; return; }
+    // saved requests are kept as they were: read-only
+    if (!d || d.detail.key !== st.selectedKey || d.detail.saved) { draft = null; draftKey = null; orig = null; return; }
     // a refresh of the same request (e.g. its response arrived) keeps the user's edits
     if (draftKey === d.detail.key && untrack(() => draft && JSON.stringify(draft) !== initial)) return;
     draftKey = d.detail.key;
@@ -314,6 +315,20 @@
             <summary>Raw body</summary>
             <pre class="mono">{data.postData}</pre>
           </details>
+        {/if}
+      </div>
+    {:else if tab === 'request'}
+      {@const gql = parseGraphql(data.postData)}
+      <div class="stack">
+        {#if gql}
+          <div class="gql fill">
+            <div class="glabel">Query</div>
+            <div class="gq"><BodyView text={formatGraphql(gql.query)} mime="text/plain" /></div>
+            <div class="glabel">Variables</div>
+            <div class="gv"><BodyView text={JSON.stringify(gql.variables, null, 2)} mime="application/json" emptyLabel="No variables" /></div>
+          </div>
+        {:else}
+          <div class="fill"><BodyView text={data.postData} mime="application/json" emptyLabel="This request has no body." /></div>
         {/if}
       </div>
     {:else}
