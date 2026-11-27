@@ -67,4 +67,4 @@ dpkg-deb --root-owner-group -Zxz --build "$PKG" "$OUT" >/dev/null
 echo "Built $OUT ($(du -h "$OUT" | cut -f1))"
 
 # Install notes next to the build
-sed "s/@VERSION@/$VERSION/g" "$ROOT/assets/README-dist.md" > "$ROOT/dist/README.md"
+sed "s/@VERSION@/$VERSION/g" "$ROOT/assets/HOW TO INSTALL.txt" > "$ROOT/dist/HOW TO INSTALL.txt"
