@@ -370,10 +370,15 @@ test('resend: sends one edited request without rules and records the result', as
     });
     await settle();
     const r = engine.recs.get(key);
+    assert.equal(key, page.key, 'the same entry is updated, no new row');
     assert.equal(r.resend, true);
     assert.equal(r.status, 200);
-    assert.equal(r.group, page.group, 'shown under the same page load');
-    assert.equal((await engine.getBody(key)).body, '{"n":1}', 'rules not applied; body sent as typed');
+    const b = await engine.getBody(key);
+    assert.equal(b.body, '{"n":1}', 'rules not applied; body sent as typed');
+    assert.equal(b.postData, '{"n":1}');
+    assert.equal(b.originalPostData, '', 'what the page first sent is kept');
+    assert.ok(b.original != null, 'the first response is kept to compare against');
+    assert.equal(engine.detail(key).reqHeadersOriginal['sec-fetch-dest'], 'document');
     assert.equal(seenHeaders['x-try'], 'yes');
     assert.deepEqual(r.modifiedBy, []);
     const bad = await engine.resend({method: 'GET', url: 'http://127.0.0.1:1/x', headers: [], body: ''});

@@ -172,6 +172,7 @@ export class ProxyEngine extends EventEmitter {
     detail(key) {
         const r = this.recs.get(key);
         return r && {...summary(r), reqHeaders: r.reqHeaders, resHeaders: r.resHeaders, hasPostData: !!r.reqBody?.length,
+            reqHeadersOriginal: r.reqHeadersOriginal ?? null,
             headerMarks: {req: r.marks?.req || {}, res: r.marks?.res || {}},
             removedHeaders: {req: r.removed?.req || {}, res: r.removed?.res || {}}};
     }
@@ -229,8 +230,10 @@ export class ProxyEngine extends EventEmitter {
 
     // ---- Edit & resend --------------------------------------------------------
 
-    // Sends one request from ReqMod itself (rules are not applied) and lists the
-    // result next to the request it came from. Resolves with the new record's key.
+    // Sends one request from ReqMod itself (rules are not applied). With fromKey,
+    // the result replaces that entry in place (its first version is kept as the
+    // original to compare against); otherwise a new entry is listed.
+    // Resolves with the entry's key.
     resend({fromKey, method, url, headers = [], body = ''}) {
         let u;
         try { u = new URL(url); } catch { return Promise.reject(new Error('Invalid URL')); }
@@ -245,21 +248,46 @@ export class ProxyEngine extends EventEmitter {
         const gql = graphqlInfo(method, u.href, postText);
         let name;
         try { name = gql ? gql.operation : describe({method, url: u.href, postData: postText}); } catch { name = u.href; }
-        const group = from?.group ?? this.lastGroup;
+        if (from) return this._resendInto(from, {method, u, list, payload});
+        const group = this.lastGroup;
         const rec = {
-            key: `p${++this.seq}`, group, groupHost: from?.groupHost ?? this.groups.get(group)?.host ?? null,
+            key: `p${++this.seq}`, group, groupHost: this.groups.get(group)?.host ?? null,
             method, url: u.href, host: u.host, path: u.pathname + u.search, name,
-            kind: from?.kind ?? kindOf(null, gql, null), status: null, statusText: '', mime: '', size: 0,
+            kind: kindOf(null, gql, null), status: null, statusText: '', mime: '', size: 0,
             startedAt: Date.now(), duration: null, error: null, modifiedBy: [], fromCache: false, resend: true,
             reqHeaders: toObj(list), resHeaders: null, reqBody: payload.length ? payload : null,
         };
         this.recs.set(rec.key, rec);
         this._touch(rec);
-        this.log('resend', {method, url: shortUrl(u.href)});
+        return this._send(rec, {method, u, list, payload});
+    }
 
+    async _resendInto(rec, {method, u, list, payload}) {
+        // keep what the page originally sent and received, once, to compare against
+        if (!rec.resent) {
+            rec.resent = true;
+            if (!rec.reqBodyOriginal) rec.reqBodyOriginal = rec.reqBody ?? Buffer.alloc(0);
+            rec.reqHeadersOriginal = rec.reqHeaders || {};
+            try {
+                const b = await this.getBody(rec.key);
+                rec.original = b.body != null && !b.base64 ? b.body : null;
+            } catch { rec.original = null; }
+        }
+        rec.resend = true;
+        rec.reqHeaders = toObj(list);
+        rec.reqBody = payload.length ? payload : null;
+        rec.marks = null;
+        rec.removed = null;
+        rec.error = null;
+        return this._send(rec, {method, u, list, payload});
+    }
+
+    _send(rec, {method, u, list, payload}) {
+        this.log('resend', {method, url: shortUrl(u.href)});
+        const t0 = Date.now();
         return new Promise(resolve => {
             const secure = u.protocol === 'https:';
-            const done = () => { rec.duration = Date.now() - rec.startedAt; this._touch(rec); resolve(rec.key); };
+            const done = () => { rec.duration = Date.now() - t0; this._touch(rec); resolve(rec.key); };
             const upReq = (secure ? https : http).request({
                 host: this._resolve(u.hostname), port: Number(u.port) || (secure ? 443 : 80),
                 method, path: u.pathname + u.search, headers: flat(list), setHost: false,

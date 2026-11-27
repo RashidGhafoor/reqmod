@@ -2,7 +2,7 @@
   import {untrack, tick} from 'svelte';
   import {diff} from '$shared/jsonpatch.js';
   import {st, byKey, R} from '../lib/store.svelte.js';
-  import {loadDetail, editResponse, editRule, requestMenuItems, copyCurl, copyUrl, saveRequest} from '../lib/actions.js';
+  import {loadDetail, forgetDetail, editResponse, editRule, requestMenuItems, copyCurl, copyUrl, saveRequest} from '../lib/actions.js';
   import {openMenu} from '../lib/menus.js';
   import {statusClass, statusText, ms, bytes, KIND_LABEL} from '../lib/fmt.js';
   import BodyView from './BodyView.svelte';
@@ -22,7 +22,9 @@
   const ready = $derived(rec ? rec.status != null || !!rec.error : false);
 
   let reqSeq = 0;
+  let reloads = $state(0);
   $effect(() => {
+    reloads;
     const key = st.selectedKey;
     const fin = ready;
     const mods = rec?.modifiedBy.length;
@@ -47,22 +49,37 @@
     // a refresh of the same request (e.g. its response arrived) keeps the user's edits
     if (draftKey === d.detail.key && untrack(() => draft && JSON.stringify(draft) !== initial)) return;
     draftKey = d.detail.key;
-    const gql = parseGraphql(d.postData);
+    const next = draftOf(d.postData, d.detail.reqHeaders);
+    // the page's own request (before any rule or resend), to highlight and compare against
+    const o = draftOf(d.originalPostData ?? d.postData, d.detail.reqHeadersOriginal ?? d.detail.reqHeaders);
+    if (o.gql !== next.gql) o.gql = next.gql;
+    // remember the starting points without subscribing to our own output
+    initial = JSON.stringify(next);
+    orig = o;
+    origJson = JSON.stringify(o);
+    draft = next;
+  });
+  function draftOf(postData, headers) {
+    const gql = parseGraphql(postData);
     const pretty = t => { try { return JSON.stringify(JSON.parse(t), null, 2); } catch { return t ?? ''; } };
-    const next = {
+    return {
       gql: !!gql,
       query: gql ? formatGraphql(gql.query) : '',
       vars: gql ? JSON.stringify(gql.variables, null, 2) : '',
-      body: gql ? '' : pretty(d.postData),
-      headers: Object.entries(d.detail.reqHeaders || {})
+      body: gql ? '' : pretty(postData),
+      headers: Object.entries(headers || {})
         .filter(([k]) => !/^(host|content-length|connection|proxy-connection)$/i.test(k))
         .map(([name, value]) => ({name, value: String(value)})),
     };
-    // remember the starting point without subscribing to our own output
-    initial = JSON.stringify(next);
-    draft = next;
-  });
+  }
+  let orig = $state(null);       // the page's original request, as a draft
+  let origJson = '';
+  // edited: differs from what was last sent (→ Resend); changed: differs from the page's original (→ Save as rule)
   const edited = $derived(!!draft && JSON.stringify(draft) !== initial);
+  const changed = $derived(!!draft && !!orig && JSON.stringify(draft) !== origJson);
+  const origHeaders = $derived(new Map((orig?.headers || []).map(h => [h.name.toLowerCase(), h])));
+  const headerChanged = h => { const o = origHeaders.get(h.name.trim().toLowerCase()); return !!h.name.trim() && (!o || o.value !== h.value); };
+  const droppedHeaders = $derived(orig && draft ? orig.headers.filter(o => !draft.headers.some(h => h.name.trim().toLowerCase() === o.name.toLowerCase())) : []);
   let draftVersion = $state(0);
   function resetDraft() { draft = JSON.parse(initial); draftVersion++; }
   // header rows: a name is required once a value is typed, and must be a valid token
@@ -87,7 +104,7 @@
   // Turns the edits into a new rule and opens it in the rule editor for review
   function saveAsRule() {
     if (!draft || !checkHeaders()) return;
-    const base = JSON.parse(initial);
+    const base = JSON.parse(origJson);
     const request = {};
     try {
       if (draft.gql) {
@@ -117,10 +134,11 @@
     const removed = [...before.keys()].filter(k => !after.has(k)).map(k => before.get(k).name);
     if (Object.keys(set).length) request.setHeaders = set;
     if (removed.length) request.removeHeaders = removed;
-    const rule = newRuleFrom(data.detail, data.postData ?? undefined);
+    const origPost = data.originalPostData ?? data.postData ?? undefined;
+    const rule = newRuleFrom(data.detail, origPost || undefined);
     rule.name = '';
     rule.actions = {request};
-    st.editor = {rule, isNew: true, source: data, focus: request.graphql || request.bodyPatch || request.body != null ? 'reqBody' : 'header'};
+    st.editor = {rule, isNew: true, source: {...data, postData: origPost ?? null}, focus: request.graphql || request.bodyPatch || request.body != null ? 'reqBody' : 'header'};
   }
 
   async function sendDraft() {
@@ -142,7 +160,9 @@
     try {
       const key = await call('resend', {fromKey: rec.key, method: rec.method, url: rec.url, body,
         headers: cleanHeaders()});
-      st.selectedKey = key;
+      forgetDetail(key);
+      draftKey = null;       // take the sent version as the new starting point
+      reloads++;
       tab = 'response';
     } catch (e) { toast(e.message, 'error'); }
     finally { sending = false; }
@@ -234,7 +254,7 @@
       <button class:on={tab === 'response'} onclick={() => (tab = 'response')}>Response</button>
     </div>
     <span class="sp"></span>
-    {#if edited && !rec.protected}
+    {#if changed && !rec.protected}
     <button class="create" title="Open your edits as a new rule, to review and save" onclick={saveAsRule}>
       <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z M5.5 2.5v3.5h4.5V2.5 M5.5 13.5V9.5h5v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
       Save as rule
@@ -271,18 +291,17 @@
         </div>
       {/if}
     {:else if tab === 'request' && draft}
-      {@const ogql = parseGraphql(data.originalPostData)}
       <div class="stack">
         {#key `${rec.key}:${draftVersion}`}
           {#if draft.gql}
             <div class="gql fill">
               <div class="glabel">Query</div>
-              <div class="gq"><CodeEditor bind:value={draft.query} original={ogql ? formatGraphql(ogql.query) : null} /></div>
+              <div class="gq"><CodeEditor bind:value={draft.query} original={orig?.query ?? null} /></div>
               <div class="glabel">Variables</div>
-              <div class="gv"><CodeEditor bind:value={draft.vars} original={ogql ? JSON.stringify(ogql.variables, null, 2) : null} json /></div>
+              <div class="gv"><CodeEditor bind:value={draft.vars} original={orig?.vars ?? null} json /></div>
             </div>
           {:else if data.postData || !['GET', 'HEAD'].includes(rec.method)}
-            <div class="fill"><CodeEditor bind:value={draft.body} original={data.originalPostData ? (() => { try { return JSON.stringify(JSON.parse(data.originalPostData), null, 2); } catch { return data.originalPostData; } })() : null} json /></div>
+            <div class="fill"><CodeEditor bind:value={draft.body} original={orig?.body ?? null} json /></div>
           {:else}
             <div class="fill nobody"><p class="dim">This request has no body. You can still change its headers and resend it.</p></div>
           {/if}
@@ -307,12 +326,12 @@
             {#each draft.headers as h, i}
               {@const m = reqMarks[h.name.toLowerCase()]}
               {@const bad = headerProblem(h)}
-              <dt class="ed" class:mk={m}><input class="hin key" class:bad bind:value={h.name} placeholder="Header" spellcheck="false" title={bad || undefined} /></dt>
+              <dt class="ed" class:mk={m || headerChanged(h)}><input class="hin key" class:bad bind:value={h.name} placeholder="Header" spellcheck="false" title={bad || undefined} /></dt>
               <dd class="ed"><input class="hin" bind:value={h.value} placeholder="Value" spellcheck="false" />
                 <button class="hx" title="Remove header" aria-label="Remove {h.name}" onclick={() => draft.headers.splice(i, 1)}>✕</button></dd>
             {:else}<div class="none">None</div>{/each}
-            {#each Object.entries(data.detail.removedHeaders?.req || {}) as [k, v]}
-              <dt class="rm" title="Removed by a rule">{k}</dt><dd class="rm"><span class="v">{v}</span></dd>
+            {#each [...Object.entries(data.detail.removedHeaders?.req || {}), ...droppedHeaders.map(o => [o.name, o.value])] as [k, v]}
+              <dt class="rm" title="Removed">{k}</dt><dd class="rm"><span class="v">{v}</span></dd>
             {/each}
           {:else}
             {#each headerRows(data.detail.reqHeaders) as [k, v]}<dt>{k}</dt><dd><span class="v">{v}</span></dd>{/each}
