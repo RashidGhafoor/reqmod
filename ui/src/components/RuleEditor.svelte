@@ -354,7 +354,8 @@
       {/if}
     </section>
 
-    <div class="thenhd"><span class="kw">Then</span>{#if !cards.length}<span class="mut">add what this rule should change</span>{/if}</div>
+    <section class="sentence thenbox">
+    <div class="line thenrow"><span class="kw">Then</span>{#if !cards.length}<span class="mut hint2">add what this rule should change</span>{/if}</div>
 
     {#each cards as k (k)}
       <section class="card" class:grow={k === 'body' || k === 'reqBody'}>
@@ -418,6 +419,7 @@
     {#if addable.length}
       <button class="addchange" onclick={e => openMenu(e, addable.map(([k, label]) => ({label, run: () => addCard(k)})), {minWidth: 200})}>+ Add change</button>
     {/if}
+    </section>
   </div>
 
   <div class="foot">
@@ -455,8 +457,11 @@
   .add:hover, .addchange:hover { color: var(--txt); border-color: var(--acc); }
   .addchange { align-self: flex-start; height: 30px; flex: none; }
   .warnc { color: var(--warn); }
-  .thenhd { display: flex; align-items: center; gap: 10px; padding: 4px 13px 0; flex: none; font-size: 12px; }
-  .thenhd .kw { padding-top: 0; }
+  .thenbox { flex: 1 0 auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
+  .thenbox > .card, .thenbox > .addchange { margin: 0 12px; }
+  .thenbox > .card { background: var(--bg); }
+  .thenrow { padding-bottom: 0; }
+  .hint2 { padding-top: 4px; font-size: 12px; }
   .card { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: flex; flex-direction: column; flex: none; }
   .card.grow { flex: 1 0 220px; min-height: 220px; }
   .ch { display: flex; align-items: center; gap: 10px; padding: 7px 4px 7px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; }

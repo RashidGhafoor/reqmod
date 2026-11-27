@@ -106,8 +106,8 @@
             {@const others = [...overlapMap.get(r.id)]}
             <span class="ov" title="Changes the same thing as: {others.map(nameOf).join(', ')}. The rule lower in the list wins; turn one off if you only need one.">⚠</span>
           {/if}
-          {#each ruleTypes(r).slice(0, 2) as t}<span class="type"><svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L6 12H4v-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>{t}</span>{/each}
-          {#if ruleTypes(r).length > 2}<span class="type more2" title={ruleTypes(r).slice(2).join(', ')}>+{ruleTypes(r).length - 2}</span>{/if}
+          {#each ruleTypes(r).slice(0, 1) as t}<span class="type"><svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L6 12H4v-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>{t}</span>{/each}
+          {#if ruleTypes(r).length > 1}<span class="type more2" title={ruleTypes(r).slice(1).join(', ')}>+{ruleTypes(r).length - 1}</span>{/if}
         </div>
         <button class="more" aria-label="More for {r.name}" onclick={e => { e.stopPropagation(); rowMenu(e, r); }}>⋯</button>
       </div>
